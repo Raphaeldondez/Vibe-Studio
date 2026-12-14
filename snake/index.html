@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake</title>
+<meta name="description" content="Eat glowing fruit, build combos, and grow without crashing">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 22px auto 22px; display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; pointer-events: none; text-shadow: 0 2px 8px color-mix(in srgb, var(--background) 85%, transparent); }
+  #hud-left { display: flex; align-items: baseline; gap: 14px; }
+  #score { font-weight: 700; font-size: 24px; display: inline-block; transition: transform 0.14s ease-out; }
+  #score.pop { transform: scale(1.25); color: var(--accent); }
+  #combo { font-size: 16px; font-weight: 700; color: var(--yellow); opacity: 0; transition: opacity 0.2s; }
+  #combo.show { opacity: 1; }
+  #hud-right { display: flex; align-items: baseline; gap: 18px; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div id="hud-left"><span id="score">0</span><span id="combo"></span></div>
+  <div id="hud-right"><span class="dim">LENGTH <span id="length">4</span></span><span class="dim">BEST <span id="best">—</span></span></div>
+</div>
+
+<div id="title" class="screen show"><div>
+  <h1>SNAKE</h1>
+  <p>Eat apples to grow, chain quick pickups for combos, and grab golden fruit before it fades.</p>
+  <p><span class="key">↑</span> <span class="key">↓</span> <span class="key">←</span> <span class="key">→</span> or <span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> to steer · <span class="key">Space</span> to start</p>
+  <p class="dim">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">↑ ↓ ← → / W A S D</td><td>Steer (turns queue cleanly)</td></tr>
+    <tr><td class="key">Space / Click</td><td>Start, play again</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'snake';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => Math.floor(value).toLocaleString();
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 48, 120);
+
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.8 : 0.95));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.25 : 1.55);
+sun.position.set(8, 22, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 55 });
+scene.add(sun);
+const rimLight = new THREE.DirectionalLight(PALETTE.accent, _light ? 0.25 : 0.55);
+rimLight.position.set(-12, 10, -14);
+scene.add(rimLight);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — replace this whole section with your game, keeping its shape:
+//   build()            once, at load: meshes, materials, lights, anything reused
+//   reset()            before every round: put everything back to the start
+//   update(dt)         every fixed step while playing: input, movement, rules
+//   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
+//   resized()          optional, at load and when the window changes: fit the camera
+//   screenInput(code)  optional, keys on the title and end screens; return true to keep a key from starting
+//   score              what the HUD shows; set it as the game goes
+//   random()           use instead of Math.random(), so #seed=1 plays the same round every time
+//   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
+// =============================================================================
+const GRID = 17;
+const HALF = (GRID - 1) / 2;
+const MAX_BEADS = GRID * GRID * 5;
+const PARTICLE_COUNT = 160;
+const AMBIENT_COUNT = 70;
+const MAX_RINGS = 6;
+const COMBO_WINDOW = 4.2;
+const BONUS_DURATION = 9.0;
+
+let composer = null;
+let baseCameraPos = new THREE.Vector3();
+let baseCameraTarget = new THREE.Vector3(0, 0, 0.25);
+
+// Game state
+let segments = [];        // [{ x, z }, ...] in grid coordinates 0..GRID-1, index 0 is head
+let prevSegments = [];
+let grewLastStep = false;
+let dir = { x: 1, z: 0 };
+let turnQueue = [];
+let moveTimer = 0;
+let stepInterval = 0.175;
+let applesEaten = 0;
+let bonusEaten = 0;
+let combo = 1;
+let comboTimer = 0;
+let apple = { x: 11, z: 8 };
+let bonus = null;         // { x, z, timer }
+let gulps = [];           // [{ dist }] traveling bulge along spine
+let chompAnim = 0;
+let tongueTimer = 1.4;
+let headYaw = Math.PI / 2;
+let visualTime = 0;
+let scorePopTimer = 0;
+let crashImpact = 0;
+
+// Reusable Three.js objects
+let snakeBeads, snakeHead, tongueGroup, pupilLeft, pupilRight, cornerGems = [];
+let appleGroup, appleRing, appleRingMat;
+let bonusGroup, bonusCore, bonusHalo, bonusRing, bonusRingMat;
+let burstPoints, burstData = [], burstPositions, burstColors;
+let ambientPoints, ambientSeeds = [], ambientPositions;
+let shockRings = [];
+const _dummy = new THREE.Object3D();
+const _tmpColor = new THREE.Color();
+const _vA = new THREE.Vector3(), _vB = new THREE.Vector3();
+const _spine = [];
+
+function gridToWorld(gx, gz, out = new THREE.Vector3()) {
+  return out.set(gx - HALF, 0, gz - HALF);
+}
+
+function makeBoardTexture() {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const bg = new THREE.Color(PALETTE.background);
+  const muted = new THREE.Color(PALETTE.muted);
+  const fg = new THREE.Color(PALETTE.foreground);
+  const accent = new THREE.Color(PALETTE.accent);
+
+  const tileA = _light
+    ? bg.clone().lerp(muted, 0.09)
+    : bg.clone().lerp(muted, 0.22);
+  const tileB = _light
+    ? bg.clone().lerp(muted, 0.18)
+    : bg.clone().lerp(muted, 0.34);
+  const seam = _light
+    ? muted.clone().lerp(fg, 0.18)
+    : bg.clone().lerp(new THREE.Color('#000000'), 0.35);
+  const centerMark = accent.clone().lerp(muted, 0.55);
+
+  const cell = size / GRID;
+  for (let r = 0; r < GRID; r++) {
+    for (let c = 0; c < GRID; c++) {
+      const col = (r + c) % 2 === 0 ? tileA : tileB;
+      ctx.fillStyle = `#${col.getHexString()}`;
+      ctx.fillRect(c * cell, r * cell, Math.ceil(cell), Math.ceil(cell));
+
+      // Subtle beveled tile inlay
+      ctx.strokeStyle = `rgba(${Math.round(seam.r * 255)}, ${Math.round(seam.g * 255)}, ${Math.round(seam.b * 255)}, ${_light ? 0.26 : 0.42})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c * cell + 1, r * cell + 1, cell - 2, cell - 2);
+
+      // Faint inner highlight on top-left edge
+      ctx.strokeStyle = _light ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(c * cell + 4, (r + 1) * cell - 4);
+      ctx.lineTo(c * cell + 4, r * cell + 4);
+      ctx.lineTo((c + 1) * cell - 4, r * cell + 4);
+      ctx.stroke();
+    }
+  }
+
+  // Subtle geometric stone grain
+  let grainSeed = 1337;
+  const gRand = () => {
+    grainSeed = (grainSeed * 1664525 + 1013904223) >>> 0;
+    return grainSeed / 4294967296;
+  };
+  for (let i = 0; i < 3200; i++) {
+    const gx = gRand() * size, gy = gRand() * size;
+    const bright = gRand() > 0.5;
+    ctx.fillStyle = bright
+      ? (_light ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.025)')
+      : (_light ? 'rgba(0,0,0,0.045)' : 'rgba(0,0,0,0.08)');
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+
+  // Subtle center compass ring on the middle tile
+  const cx = (HALF + 0.5) * cell, cy = (HALF + 0.5) * cell;
+  ctx.strokeStyle = `rgba(${Math.round(centerMark.r * 255)}, ${Math.round(centerMark.g * 255)}, ${Math.round(centerMark.b * 255)}, 0.32)`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, cell * 0.34, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function buildArena() {
+  // Ground plane matching page background + shadow catcher
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(140, 140),
+    new THREE.MeshBasicMaterial({ color: PALETTE.background }),
+  );
+  backdrop.rotation.x = -Math.PI / 2;
+  backdrop.position.y = -0.36;
+  scene.add(backdrop);
+
+  const groundShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(GRID + 14, GRID + 14),
+    new THREE.ShadowMaterial({ opacity: _light ? 0.16 : 0.34 }),
+  );
+  groundShadow.rotation.x = -Math.PI / 2;
+  groundShadow.position.y = -0.35;
+  groundShadow.receiveShadow = true;
+  scene.add(groundShadow);
+
+  // Raised stone plinth under the playing field
+  const plinthColor = new THREE.Color(PALETTE.muted).lerp(new THREE.Color(PALETTE.background), _light ? 0.35 : 0.55);
+  const plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(GRID + 1.5, 0.36, GRID + 1.5),
+    new THREE.MeshStandardMaterial({ color: plinthColor, roughness: 0.75, metalness: 0.1 }),
+  );
+  plinth.position.y = -0.18;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  scene.add(plinth);
+
+  // Textured board surface
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(GRID, GRID),
+    new THREE.MeshStandardMaterial({ map: makeBoardTexture(), roughness: 0.72, metalness: 0.06 }),
+  );
+  board.rotation.x = -Math.PI / 2;
+  board.position.y = 0.005;
+  board.receiveShadow = true;
+  scene.add(board);
+
+  // Sculpted beveled perimeter walls
+  const wallColor = new THREE.Color(PALETTE.muted).lerp(new THREE.Color(PALETTE.foreground), _light ? 0.12 : 0.08);
+  const trimColor = new THREE.Color(PALETTE.accent).lerp(new THREE.Color(PALETTE.foreground), 0.15);
+  const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.55, metalness: 0.18 });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: trimColor,
+    roughness: 0.35,
+    metalness: 0.25,
+    emissive: _light ? '#000000' : PALETTE.accent,
+    emissiveIntensity: _light ? 0 : 0.22,
+  });
+
+  // Beveled wall profile extruded along each side
+  const wallShape = new THREE.Shape();
+  wallShape.moveTo(-0.34, 0);
+  wallShape.lineTo(0.34, 0);
+  wallShape.lineTo(0.28, 0.56);
+  wallShape.lineTo(0.18, 0.66);
+  wallShape.lineTo(-0.18, 0.66);
+  wallShape.lineTo(-0.28, 0.56);
+  wallShape.closePath();
+
+  const span = GRID + 0.68;
+  const wallGeo = new THREE.ExtrudeGeometry(wallShape, { depth: span, bevelEnabled: false });
+  wallGeo.translate(0, 0, -span / 2);
+
+  const offset = GRID / 2 + 0.34;
+  const sides = [
+    { pos: [0, 0, -offset], rotY: Math.PI / 2 },
+    { pos: [0, 0, offset], rotY: Math.PI / 2 },
+    { pos: [-offset, 0, 0], rotY: 0 },
+    { pos: [offset, 0, 0], rotY: 0 },
+  ];
+  for (const s of sides) {
+    const mesh = new THREE.Mesh(wallGeo, wallMat);
+    mesh.position.set(...s.pos);
+    mesh.rotation.y = s.rotY;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+
+  // Thin accent trim inlay along the inner top edge of the wall
+  const trimHGeo = new THREE.BoxGeometry(GRID + 0.2, 0.07, 0.1);
+  const trimVGeo = new THREE.BoxGeometry(0.1, 0.07, GRID + 0.2);
+  for (const z of [-offset + 0.12, offset - 0.12]) {
+    const t = new THREE.Mesh(trimHGeo, trimMat);
+    t.position.set(0, 0.67, z);
+    scene.add(t);
+  }
+  for (const x of [-offset + 0.12, offset - 0.12]) {
+    const t = new THREE.Mesh(trimVGeo, trimMat);
+    t.position.set(x, 0.67, 0);
+    scene.add(t);
+  }
+
+  // Sculpted corner pillars with glowing accent crystals
+  const pillarPoints = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.46, 0),
+    new THREE.Vector2(0.44, 0.18),
+    new THREE.Vector2(0.36, 0.26),
+    new THREE.Vector2(0.36, 0.72),
+    new THREE.Vector2(0.44, 0.80),
+    new THREE.Vector2(0.34, 0.90),
+    new THREE.Vector2(0, 0.90),
+  ];
+  const pillarGeo = new THREE.LatheGeometry(pillarPoints, 8);
+  const gemGeo = new THREE.OctahedronGeometry(0.22, 0);
+  const gemMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.accent,
+    roughness: 0.2,
+    metalness: 0.15,
+    emissive: _light ? '#000000' : PALETTE.accent,
+    emissiveIntensity: _light ? 0 : 0.85,
+  });
+
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const p = new THREE.Mesh(pillarGeo, wallMat);
+      p.position.set(sx * offset, 0, sz * offset);
+      p.rotation.y = Math.PI / 8;
+      p.castShadow = true;
+      p.receiveShadow = true;
+      scene.add(p);
+
+      const gem = new THREE.Mesh(gemGeo, gemMat);
+      gem.position.set(sx * offset, 1.18, sz * offset);
+      gem.castShadow = true;
+      scene.add(gem);
+      cornerGems.push(gem);
+    }
+  }
+}
+
+function buildSnake() {
+  // Instanced smooth beads along the spine for an organic, seamless tapering body
+  const beadGeo = new THREE.SphereGeometry(0.48, 16, 12);
+  const beadMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.30,
+    metalness: 0.08,
+    emissive: _light ? '#000000' : PALETTE.green,
+    emissiveIntensity: _light ? 0 : 0.28,
+  });
+  snakeBeads = new THREE.InstancedMesh(beadGeo, beadMat, MAX_BEADS);
+  snakeBeads.castShadow = true;
+  snakeBeads.receiveShadow = true;
+  snakeBeads.count = 0;
+  scene.add(snakeBeads);
+
+  // Sculpted snake head
+  snakeHead = new THREE.Group();
+  const headMainColor = new THREE.Color(PALETTE.green).lerp(new THREE.Color(_light ? '#000000' : '#ffffff'), _light ? 0.05 : 0.16);
+  const headMat = new THREE.MeshStandardMaterial({
+    color: headMainColor,
+    roughness: 0.26,
+    metalness: 0.1,
+    emissive: _light ? '#000000' : PALETTE.green,
+    emissiveIntensity: _light ? 0 : 0.38,
+  });
+  const crownColor = new THREE.Color(PALETTE.cyan).lerp(new THREE.Color(PALETTE.green), 0.35);
+  const crownMat = new THREE.MeshStandardMaterial({
+    color: crownColor,
+    roughness: 0.25,
+    metalness: 0.12,
+    emissive: _light ? '#000000' : crownColor,
+    emissiveIntensity: _light ? 0 : 0.45,
+  });
+
+  // Main cranium + tapered snout
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 16), headMat);
+  skull.scale.set(0.96, 0.74, 1.06);
+  skull.position.set(0, 0.43, 0.02);
+  skull.castShadow = true;
+  snakeHead.add(skull);
+
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.39, 16, 12), headMat);
+  snout.scale.set(0.96, 0.64, 1.16);
+  snout.position.set(0, 0.36, 0.35);
+  snout.castShadow = true;
+  snakeHead.add(snout);
+
+  // Subtle dorsal crest ridge on head
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.58), crownMat);
+  crest.position.set(0, 0.72, -0.05);
+  snakeHead.add(crest);
+
+  // Expressive eyes
+  const scleraColor = new THREE.Color(PALETTE.foreground).lerp(new THREE.Color('#ffffff'), 0.88);
+  const scleraMat = new THREE.MeshStandardMaterial({
+    color: scleraColor,
+    roughness: 0.15,
+    emissive: _light ? '#000000' : scleraColor,
+    emissiveIntensity: _light ? 0 : 0.45,
+  });
+  const pupilColor = new THREE.Color(PALETTE.background).lerp(new THREE.Color('#000000'), 0.8);
+  const pupilMat = new THREE.MeshStandardMaterial({ color: pupilColor, roughness: 0.1 });
+
+  const eyeGeo = new THREE.SphereGeometry(0.16, 14, 12);
+  const pupilGeo = new THREE.SphereGeometry(0.095, 12, 10);
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(eyeGeo, scleraMat);
+    eye.position.set(side * 0.29, 0.60, 0.24);
+    snakeHead.add(eye);
+
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.position.set(side * 0.31, 0.62, 0.35);
+    snakeHead.add(pupil);
+    if (side < 0) pupilLeft = pupil; else pupilRight = pupil;
+  }
+
+  // Forked tongue
+  tongueGroup = new THREE.Group();
+  tongueGroup.position.set(0, 0.27, 0.58);
+  const tongueMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.red,
+    roughness: 0.35,
+    emissive: _light ? '#000000' : PALETTE.red,
+    emissiveIntensity: _light ? 0 : 0.55,
+  });
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.34), tongueMat);
+  stem.position.z = 0.16;
+  tongueGroup.add(stem);
+
+  for (const side of [-1, 1]) {
+    const fork = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.022, 0.18), tongueMat);
+    fork.position.set(side * 0.055, 0, 0.38);
+    fork.rotation.y = side * 0.45;
+    tongueGroup.add(fork);
+  }
+  tongueGroup.scale.set(1, 1, 0.001);
+  snakeHead.add(tongueGroup);
+
+  scene.add(snakeHead);
+}
+
+function buildFood() {
+  // Sculpted LatheGeometry apple
+  appleGroup = new THREE.Group();
+  const profile = [
+    new THREE.Vector2(0.0, 0.08),
+    new THREE.Vector2(0.16, 0.02),
+    new THREE.Vector2(0.34, 0.12),
+    new THREE.Vector2(0.41, 0.32),
+    new THREE.Vector2(0.39, 0.54),
+    new THREE.Vector2(0.26, 0.70),
+    new THREE.Vector2(0.10, 0.72),
+    new THREE.Vector2(0.0, 0.64),
+  ];
+  const appleGeo = new THREE.LatheGeometry(profile, 22);
+  const appleMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.red,
+    roughness: 0.18,
+    metalness: 0.08,
+    emissive: _light ? '#000000' : PALETTE.red,
+    emissiveIntensity: _light ? 0 : 0.62,
+  });
+  const appleMesh = new THREE.Mesh(appleGeo, appleMat);
+  appleMesh.castShadow = true;
+  appleGroup.add(appleMesh);
+  appleGroup.scale.setScalar(1.16);
+
+  // Stem
+  const stemMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(PALETTE.orange).lerp(new THREE.Color(PALETTE.muted), 0.55),
+    roughness: 0.75,
+  });
+  const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.24, 8), stemMat);
+  stemMesh.position.set(0.02, 0.76, 0);
+  stemMesh.rotation.z = -0.22;
+  appleGroup.add(stemMesh);
+
+  // Leaf
+  const leafShape = new THREE.Shape();
+  leafShape.moveTo(0, 0);
+  leafShape.quadraticCurveTo(0.16, 0.14, 0.30, 0.04);
+  leafShape.quadraticCurveTo(0.16, -0.08, 0, 0);
+  const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.025, bevelEnabled: false });
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.green,
+    roughness: 0.4,
+    emissive: _light ? '#000000' : PALETTE.green,
+    emissiveIntensity: _light ? 0 : 0.25,
+  });
+  const leafMesh = new THREE.Mesh(leafGeo, leafMat);
+  leafMesh.position.set(0.04, 0.78, 0);
+  leafMesh.rotation.set(0.4, 0.3, 0.35);
+  appleGroup.add(leafMesh);
+  scene.add(appleGroup);
+
+  // Tile targeting ring under the apple
+  appleRingMat = new THREE.MeshBasicMaterial({ color: PALETTE.red, transparent: true, opacity: _light ? 0.65 : 0.80, side: THREE.DoubleSide });
+  appleRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.45, 28), appleRingMat);
+  appleRing.rotation.x = -Math.PI / 2;
+  appleRing.position.y = 0.02;
+  scene.add(appleRing);
+
+  // Golden bonus fruit (faceted star gem + orbiting halo)
+  bonusGroup = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.yellow,
+    roughness: 0.18,
+    metalness: 0.35,
+    emissive: _light ? '#000000' : PALETTE.yellow,
+    emissiveIntensity: _light ? 0 : 0.72,
+  });
+  bonusCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), goldMat);
+  bonusCore.scale.set(1, 1.2, 1);
+  bonusCore.position.y = 0.52;
+  bonusCore.castShadow = true;
+  bonusGroup.add(bonusCore);
+
+  const haloMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.orange,
+    roughness: 0.25,
+    emissive: _light ? '#000000' : PALETTE.orange,
+    emissiveIntensity: _light ? 0 : 0.65,
+  });
+  bonusHalo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.045, 10, 28), haloMat);
+  bonusHalo.position.y = 0.52;
+  bonusGroup.add(bonusHalo);
+  bonusGroup.visible = false;
+  scene.add(bonusGroup);
+
+  bonusRingMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  bonusRing = new THREE.Mesh(new THREE.RingGeometry(0.30, 0.45, 28), bonusRingMat);
+  bonusRing.rotation.x = -Math.PI / 2;
+  bonusRing.position.y = 0.025;
+  bonusRing.visible = false;
+  scene.add(bonusRing);
+}
+
+function buildEffects() {
+  // Burst particles (shared pool)
+  const geo = new THREE.BufferGeometry();
+  burstPositions = new Float32Array(PARTICLE_COUNT * 3);
+  burstColors = new Float32Array(PARTICLE_COUNT * 3);
+  geo.setAttribute('position', new THREE.BufferAttribute(burstPositions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(burstColors, 3));
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    burstData.push({ life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0 });
+    burstPositions[i * 3 + 1] = -999;
+  }
+  burstPoints = new THREE.Points(
+    geo,
+    new THREE.PointsMaterial({ size: 0.28, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false }),
+  );
+  burstPoints.frustumCulled = false;
+  scene.add(burstPoints);
+
+  // Expanding shockwave rings on pickups
+  const ringGeo = new THREE.RingGeometry(0.25, 0.42, 32);
+  for (let i = 0; i < MAX_RINGS; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    const mesh = new THREE.Mesh(ringGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.03;
+    mesh.visible = false;
+    scene.add(mesh);
+    shockRings.push({ mesh, mat, life: 0, maxLife: 0.55 });
+  }
+
+  // Ambient floating dust motes around the arena
+  const ambGeo = new THREE.BufferGeometry();
+  ambientPositions = new Float32Array(AMBIENT_COUNT * 3);
+  for (let i = 0; i < AMBIENT_COUNT; i++) {
+    const angle = (i / AMBIENT_COUNT) * Math.PI * 2 + (i % 7) * 0.31;
+    const radius = GRID * 0.58 + (i % 11) * 0.65;
+    const baseY = 0.4 + (i % 9) * 0.48;
+    ambientSeeds.push({ angle, radius, baseY, speed: 0.08 + (i % 5) * 0.03, phase: i * 1.13 });
+    ambientPositions[i * 3] = Math.cos(angle) * radius;
+    ambientPositions[i * 3 + 1] = baseY;
+    ambientPositions[i * 3 + 2] = Math.sin(angle) * radius;
+  }
+  ambGeo.setAttribute('position', new THREE.BufferAttribute(ambientPositions, 3));
+  ambientPoints = new THREE.Points(
+    ambGeo,
+    new THREE.PointsMaterial({
+      color: _light ? PALETTE.muted : PALETTE.accent,
+      size: 0.16,
+      transparent: true,
+      opacity: _light ? 0.35 : 0.48,
+      depthWrite: false,
+    }),
+  );
+  scene.add(ambientPoints);
+}
+
+function spawnBurst(x, y, z, colorHex, count = 22, speed = 5.5) {
+  const baseCol = new THREE.Color(colorHex);
+  const brightCol = baseCol.clone().lerp(new THREE.Color('#ffffff'), 0.45);
+  let spawned = 0;
+  for (let i = 0; i < PARTICLE_COUNT && spawned < count; i++) {
+    const p = burstData[i];
+    if (p.life > 0) continue;
+    const theta = random() * Math.PI * 2;
+    const elev = 0.35 + random() * 0.95;
+    const spd = speed * (0.45 + random() * 0.85);
+    p.vx = Math.cos(theta) * spd;
+    p.vy = elev * spd;
+    p.vz = Math.sin(theta) * spd;
+    p.maxLife = 0.38 + random() * 0.32;
+    p.life = p.maxLife;
+    burstPositions[i * 3] = x;
+    burstPositions[i * 3 + 1] = y;
+    burstPositions[i * 3 + 2] = z;
+    const c = spawned % 3 === 0 ? brightCol : baseCol;
+    burstColors[i * 3] = c.r;
+    burstColors[i * 3 + 1] = c.g;
+    burstColors[i * 3 + 2] = c.b;
+    spawned++;
+  }
+  burstPoints.geometry.attributes.position.needsUpdate = true;
+  burstPoints.geometry.attributes.color.needsUpdate = true;
+}
+
+function spawnRing(x, z, colorHex) {
+  const slot = shockRings.find(r => r.life <= 0) ?? shockRings[0];
+  slot.life = slot.maxLife;
+  slot.mat.color.set(colorHex);
+  slot.mat.opacity = 0.85;
+  slot.mesh.position.set(x, 0.03, z);
+  slot.mesh.scale.setScalar(1);
+  slot.mesh.visible = true;
+}
+
+function build() {
+  buildArena();
+  buildSnake();
+  buildFood();
+  buildEffects();
+
+  if (!_light) {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.34, 0.45, 0.72));
+    composer.addPass(new THREE.OutputPass());
+  }
+}
+
+function resized() {
+  fitCamera(GRID + 2.0, GRID + 2.0, { tilt: 1.06, target: [0, 0, 0.15], margin: 0.94 });
+  baseCameraPos.copy(camera.position);
+  if (composer) {
+    composer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    composer.setSize(innerWidth, innerHeight);
+  }
+}
+
+function isOccupied(gx, gz, includeApple = true, includeBonus = true) {
+  if (includeApple && apple && apple.x === gx && apple.z === gz) return true;
+  if (includeBonus && bonus && bonus.x === gx && bonus.z === gz) return true;
+  return segments.some(s => s.x === gx && s.z === gz);
+}
+
+function pickFreeCell() {
+  const free = [];
+  for (let z = 0; z < GRID; z++) {
+    for (let x = 0; x < GRID; x++) {
+      if (!isOccupied(x, z)) free.push({ x, z });
+    }
+  }
+  if (!free.length) return null;
+  return free[Math.floor(random() * free.length)];
+}
+
+function updateHudMeta() {
+  $('length').textContent = String(segments.length);
+  const comboEl = $('combo');
+  if (combo > 1 && comboTimer > 0) {
+    comboEl.textContent = `×${combo}`;
+    comboEl.classList.add('show');
+  } else {
+    comboEl.textContent = '';
+    comboEl.classList.remove('show');
+  }
+}
+
+function popScore() {
+  scorePopTimer = 0.16;
+  $('score').classList.add('pop');
+}
+
+function reset() {
+  segments = [
+    { x: 6, z: 8 },
+    { x: 5, z: 8 },
+    { x: 4, z: 8 },
+    { x: 3, z: 8 },
+  ];
+  prevSegments = segments.map(s => ({ ...s }));
+  grewLastStep = false;
+  dir = { x: 1, z: 0 };
+  turnQueue = [];
+  moveTimer = 0;
+  stepInterval = 0.175;
+  applesEaten = 0;
+  bonusEaten = 0;
+  combo = 1;
+  comboTimer = 0;
+  score = 0;
+  gulps = [];
+  chompAnim = 0;
+  crashImpact = 0;
+  headYaw = Math.PI / 2;
+
+  // First apple sits straight ahead so the opening move feels inviting and clear
+  apple = { x: 11, z: 8 };
+  bonus = null;
+  bonusGroup.visible = false;
+  bonusRing.visible = false;
+
+  // Clear particles and shockwaves
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    burstData[i].life = 0;
+    burstPositions[i * 3 + 1] = -999;
+  }
+  burstPoints.geometry.attributes.position.needsUpdate = true;
+  for (const r of shockRings) { r.life = 0; r.mesh.visible = false; }
+
+  updateHudMeta();
+  updateSnakeVisuals(0, 1);
+  gridToWorld(apple.x, apple.z, _vA);
+  appleGroup.position.set(_vA.x, 0.12, _vA.z);
+  appleRing.position.set(_vA.x, 0.02, _vA.z);
+}
+
+function queueDirection(nx, nz) {
+  const ref = turnQueue.length ? turnQueue[turnQueue.length - 1] : dir;
+  if (nx === ref.x && nz === ref.z) return;
+  if (nx === -ref.x && nz === -ref.z) return;   // ignore instant 180-degree reversal
+  if (turnQueue.length < 2) {
+    turnQueue.push({ x: nx, z: nz });
+    sound(260, 0.025, 'triangle', 330, 0.035);
+  }
+}
+
+function advanceStep() {
+  if (turnQueue.length) dir = turnQueue.shift();
+
+  const nextX = segments[0].x + dir.x;
+  const nextZ = segments[0].z + dir.z;
+
+  // Wall collision
+  if (nextX < 0 || nextX >= GRID || nextZ < 0 || nextZ >= GRID) {
+    crashImpact = 1;
+    shake = 0.45;
+    gridToWorld(segments[0].x, segments[0].z, _vA);
+    spawnBurst(_vA.x + dir.x * 0.4, 0.45, _vA.z + dir.z * 0.4, PALETTE.red, 34, 6.5);
+    noise(0.32, 0.28, 480);
+    sound(190, 0.28, 'sawtooth', 62, 0.14);
+    return endRound(false, {
+      detail: `Hit the wall · Score ${formatScore(score)} · Length ${segments.length}`,
+    });
+  }
+
+  const eatingApple = apple && nextX === apple.x && nextZ === apple.z;
+  const eatingBonus = bonus && nextX === bonus.x && nextZ === bonus.z;
+  const willGrow = eatingApple || eatingBonus;
+
+  // Self collision (tail tip moves out of the way unless we're growing)
+  const checkCount = willGrow ? segments.length : segments.length - 1;
+  for (let i = 0; i < checkCount; i++) {
+    if (segments[i].x === nextX && segments[i].z === nextZ) {
+      crashImpact = 1;
+      shake = 0.45;
+      gridToWorld(nextX, nextZ, _vA);
+      spawnBurst(_vA.x, 0.45, _vA.z, PALETTE.orange, 34, 6.5);
+      noise(0.32, 0.28, 480);
+      sound(170, 0.30, 'sawtooth', 55, 0.14);
+      return endRound(false, {
+        detail: `Ran into your tail · Score ${formatScore(score)} · Length ${segments.length}`,
+      });
+    }
+  }
+
+  // Save previous positions for smooth interpolation
+  prevSegments = segments.map(s => ({ ...s }));
+  segments.unshift({ x: nextX, z: nextZ });
+  if (willGrow) {
+    // Duplicate previous tail so the tail stays anchored while head extends
+    prevSegments.push({ ...prevSegments[prevSegments.length - 1] });
+    grewLastStep = true;
+  } else {
+    segments.pop();
+    grewLastStep = false;
+  }
+
+  if (eatingApple) {
+    applesEaten++;
+    combo = comboTimer > 0 ? Math.min(8, combo + 1) : 1;
+    comboTimer = COMBO_WINDOW;
+    score += 10 * combo;
+    stepInterval = Math.max(0.078, 0.175 - applesEaten * 0.003);
+    chompAnim = 1;
+    gulps.push({ dist: 0.4 });
+    popScore();
+
+    gridToWorld(nextX, nextZ, _vA);
+    spawnBurst(_vA.x, 0.45, _vA.z, PALETTE.red, 22, 5.2);
+    spawnRing(_vA.x, _vA.z, PALETTE.red);
+
+    // Rising pitch with combo
+    const baseFreq = 420 + (combo - 1) * 58;
+    sound(baseFreq, 0.09, 'triangle', baseFreq * 1.45, 0.14);
+    sound(baseFreq * 1.5, 0.07, 'sine', baseFreq * 1.9, 0.07);
+
+    // Spawn next apple or check board completion
+    apple = pickFreeCell();
+    if (!apple) {
+      score += 500;
+      sound(523, 0.18, 'triangle', 784, 0.16);
+      sound(659, 0.26, 'sine', 1046, 0.14);
+      updateHudMeta();
+      return endRound(true, {
+        title: 'PERFECT CLEAR',
+        detail: `Filled the entire arena · Score ${formatScore(score)}`,
+      });
+    }
+
+    // Spawn golden bonus fruit every 5 apples
+    if (applesEaten % 5 === 0 && !bonus) {
+      const spot = pickFreeCell();
+      if (spot) {
+        bonus = { x: spot.x, z: spot.z, timer: BONUS_DURATION };
+        bonusGroup.visible = true;
+        bonusRing.visible = true;
+        sound(660, 0.11, 'sine', 990, 0.08);
+      }
+    }
+    updateHudMeta();
+  }
+
+  if (eatingBonus) {
+    bonusEaten++;
+    combo = comboTimer > 0 ? Math.min(8, combo + 1) : 1;
+    comboTimer = COMBO_WINDOW + 1.0;
+    score += 50 * combo;
+    chompAnim = 1.25;
+    shake = Math.max(shake, 0.14);
+    gulps.push({ dist: 0.4 });
+    popScore();
+
+    gridToWorld(nextX, nextZ, _vA);
+    spawnBurst(_vA.x, 0.55, _vA.z, PALETTE.yellow, 36, 6.8);
+    spawnRing(_vA.x, _vA.z, PALETTE.yellow);
+
+    sound(587, 0.12, 'triangle', 880, 0.15);
+    sound(880, 0.16, 'sine', 1175, 0.12);
+    bonus = null;
+    bonusGroup.visible = false;
+    bonusRing.visible = false;
+    updateHudMeta();
+  }
+}
+
+function update(dt) {
+  if (wasPressed('left')) queueDirection(-1, 0);
+  if (wasPressed('right')) queueDirection(1, 0);
+  if (wasPressed('up')) queueDirection(0, -1);
+  if (wasPressed('down')) queueDirection(0, 1);
+
+  if (comboTimer > 0) {
+    comboTimer = Math.max(0, comboTimer - dt);
+    if (comboTimer === 0) {
+      combo = 1;
+      updateHudMeta();
+    }
+  }
+
+  if (bonus) {
+    bonus.timer -= dt;
+    if (bonus.timer <= 0) {
+      gridToWorld(bonus.x, bonus.z, _vA);
+      spawnBurst(_vA.x, 0.45, _vA.z, PALETTE.muted, 10, 2.5);
+      bonus = null;
+      bonusGroup.visible = false;
+      bonusRing.visible = false;
+    }
+  }
+
+  moveTimer += dt;
+  while (moveTimer >= stepInterval && state === 'playing') {
+    moveTimer -= stepInterval;
+    advanceStep();
+  }
+}
+
+function sampleSpine(dist, outPos, outTan) {
+  let rem = dist;
+  for (let i = 0; i < _spine.length - 1; i++) {
+    const a = _spine[i], b = _spine[i + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const segLen = Math.hypot(dx, dz);
+    if (segLen < 1e-5) continue;
+    if (rem <= segLen || i === _spine.length - 2) {
+      const f = THREE.MathUtils.clamp(rem / segLen, 0, 1);
+      outPos.set(a.x + dx * f, 0, a.z + dz * f);
+      outTan.set(dx / segLen, 0, dz / segLen);
+      return;
+    }
+    rem -= segLen;
+  }
+  const last = _spine[_spine.length - 1];
+  outPos.set(last.x, 0, last.z);
+  outTan.set(0, 0, 1);
+}
+
+function updateSnakeVisuals(dt, frac) {
+  if (!segments.length) return;
+
+  // Build exact constant-length polyline from interpolated head through grid corners to interpolated tail
+  _spine.length = 0;
+  const headX = THREE.MathUtils.lerp(prevSegments[0].x, segments[0].x, frac) - HALF;
+  const headZ = THREE.MathUtils.lerp(prevSegments[0].z, segments[0].z, frac) - HALF;
+  _spine.push({ x: headX, z: headZ });
+
+  for (let i = 1; i < segments.length; i++) {
+    _spine.push({ x: segments[i].x - HALF, z: segments[i].z - HALF });
+  }
+  if (!grewLastStep) {
+    const last = segments.length - 1;
+    const tailX = THREE.MathUtils.lerp(prevSegments[last].x, segments[last].x, frac) - HALF;
+    const tailZ = THREE.MathUtils.lerp(prevSegments[last].z, segments[last].z, frac) - HALF;
+    _spine.push({ x: tailX, z: tailZ });
+  }
+
+  let totalLen = 0;
+  for (let i = 0; i < _spine.length - 1; i++) {
+    totalLen += Math.hypot(_spine[i + 1].x - _spine[i].x, _spine[i + 1].z - _spine[i].z);
+  }
+
+  // Head position, orientation & squash/stretch
+  const targetYaw = Math.atan2(dir.x, dir.z);
+  let yawDiff = targetYaw - headYaw;
+  while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+  while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+  headYaw += yawDiff * (1 - Math.exp(-22 * dt));
+
+  const chompScale = 1 + Math.sin(Math.min(1, chompAnim) * Math.PI) * 0.24;
+  const crashSquash = 1 - crashImpact * 0.22;
+  snakeHead.position.set(headX, 0, headZ);
+  snakeHead.rotation.set(0, headYaw, crashImpact * 0.16);
+  snakeHead.scale.set(chompScale * (1 + crashImpact * 0.18), chompScale, chompScale * crashSquash);
+
+  // Eyes glance subtly toward the apple
+  if (apple) {
+    gridToWorld(apple.x, apple.z, _vA);
+    const toFoodYaw = Math.atan2(_vA.x - headX, _vA.z - headZ) - headYaw;
+    const glance = THREE.MathUtils.clamp(Math.sin(toFoodYaw), -1, 1) * 0.04;
+    pupilLeft.position.x = -0.31 + glance;
+    pupilRight.position.x = 0.31 + glance;
+  }
+
+  // Tongue flick periodically or when close to food
+  let nearFood = false;
+  if (apple) {
+    const distFood = Math.hypot(apple.x - HALF - headX, apple.z - HALF - headZ);
+    if (distFood < 3.4) nearFood = true;
+  }
+  tongueTimer -= dt * (nearFood ? 2.4 : 1);
+  if (tongueTimer < -0.28) tongueTimer = 1.6 + (visualTime % 1.1);
+  const flick = tongueTimer < 0 && state === 'playing' ? Math.sin((-tongueTimer / 0.28) * Math.PI) : 0;
+  tongueGroup.scale.set(1, 1, Math.max(0.001, flick));
+  tongueGroup.rotation.y = Math.sin(visualTime * 42) * 0.18 * flick;
+
+  // Sample smooth beads along the spine
+  const headCol = new THREE.Color(PALETTE.green);
+  const stripeCol = new THREE.Color(PALETTE.cyan).lerp(headCol, 0.55);
+  const tailCol = headCol.clone().lerp(new THREE.Color(PALETTE.accent), 0.35);
+  const gulpCol = new THREE.Color(PALETTE.yellow).lerp(headCol, 0.45);
+  if (_light) {
+    headCol.lerp(new THREE.Color('#000000'), 0.08);
+    stripeCol.lerp(new THREE.Color('#000000'), 0.12);
+    tailCol.lerp(new THREE.Color('#000000'), 0.10);
+  }
+
+  const spacing = 0.24;
+  const count = Math.min(MAX_BEADS, Math.max(1, Math.floor(totalLen / spacing) + 1));
+  for (let i = 0; i < count; i++) {
+    const d = Math.min(totalLen, 0.26 + i * spacing);
+    const u = totalLen > 0.01 ? d / totalLen : 0;
+    sampleSpine(d, _vA, _vB);
+
+    // Organic taper at neck and tail + subtle scale bands + traveling gulp bulge
+    let radius = 0.96 - Math.pow(u, 2.2) * 0.58;
+    let gulpBoost = 0;
+    for (const g of gulps) {
+      const gd = Math.abs(d - g.dist);
+      if (gd < 0.75) gulpBoost = Math.max(gulpBoost, Math.cos((gd / 0.75) * Math.PI * 0.5));
+    }
+    radius += gulpBoost * 0.26;
+
+    // Gentle living slither ripple away from head/tail
+    const slitherAmp = Math.sin(u * Math.PI) * 0.045;
+    const slither = Math.sin(d * 2.8 - visualTime * 7.5) * slitherAmp;
+    const px = _vA.x - _vB.z * slither;
+    const pz = _vA.z + _vB.x * slither;
+
+    _dummy.position.set(px, 0.40 * radius + 0.04, pz);
+    _dummy.scale.set(radius, radius * 0.86, radius);
+    _dummy.rotation.set(0, 0, 0);
+    _dummy.updateMatrix();
+    snakeBeads.setMatrixAt(i, _dummy.matrix);
+
+    const band = Math.sin(d * Math.PI * 2) * 0.5 + 0.5;
+    _tmpColor.copy(headCol).lerp(tailCol, u * 0.75);
+    _tmpColor.lerp(stripeCol, band * 0.34);
+    if (gulpBoost > 0.05) _tmpColor.lerp(gulpCol, gulpBoost * 0.55);
+    snakeBeads.setColorAt(i, _tmpColor);
+  }
+  snakeBeads.count = count;
+  snakeBeads.instanceMatrix.needsUpdate = true;
+  if (snakeBeads.instanceColor) snakeBeads.instanceColor.needsUpdate = true;
+}
+
+function draw(dt) {
+  if (state !== 'paused') visualTime += dt;
+
+  // Score pop decay
+  if (scorePopTimer > 0) {
+    scorePopTimer -= dt;
+    if (scorePopTimer <= 0) $('score').classList.remove('pop');
+  }
+
+  // Chomp & gulp animation
+  if (state !== 'paused') {
+    chompAnim = Math.max(0, chompAnim - dt * 4.5);
+    crashImpact = Math.max(0, crashImpact - dt * 2.2);
+    for (const g of gulps) g.dist += dt * 7.5;
+    gulps = gulps.filter(g => g.dist < segments.length + 1);
+  }
+
+  // Update snake smoothly
+  const frac = state === 'playing' ? THREE.MathUtils.clamp(moveTimer / stepInterval, 0, 1) : (state === 'title' ? 1 : THREE.MathUtils.clamp(moveTimer / stepInterval, 0, 1));
+  updateSnakeVisuals(state === 'paused' ? 0 : dt, frac);
+
+  // Subtle camera follow-lean toward the snake head without cutting off the board
+  if (segments.length) {
+    const targetX = baseCameraPos.x + snakeHead.position.x * 0.08;
+    const targetZ = baseCameraPos.z + snakeHead.position.z * 0.06;
+    camera.position.x = THREE.MathUtils.damp(camera.position.x, targetX, 4.5, dt);
+    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetZ, 4.5, dt);
+    camera.position.y = THREE.MathUtils.damp(camera.position.y, baseCameraPos.y, 4.5, dt);
+    camera.lookAt(baseCameraTarget.x + snakeHead.position.x * 0.04, 0, baseCameraTarget.z + snakeHead.position.z * 0.04);
+  }
+
+  // Apple animation
+  if (apple) {
+    appleGroup.visible = true;
+    appleRing.visible = true;
+    gridToWorld(apple.x, apple.z, _vA);
+    appleGroup.position.set(_vA.x, 0.14 + Math.sin(visualTime * 3.6) * 0.08, _vA.z);
+    appleGroup.rotation.y = visualTime * 1.4;
+    appleRing.position.set(_vA.x, 0.02, _vA.z);
+    const pulse = 0.92 + Math.sin(visualTime * 4.8) * 0.12;
+    appleRing.scale.setScalar(pulse);
+  } else {
+    appleGroup.visible = false;
+    appleRing.visible = false;
+  }
+
+  // Golden bonus fruit animation & countdown cue
+  if (bonus) {
+    gridToWorld(bonus.x, bonus.z, _vA);
+    const urgency = bonus.timer < 3 ? 12 : 4.5;
+    const bob = Math.sin(visualTime * urgency) * 0.10;
+    bonusGroup.position.set(_vA.x, 0.12 + bob, _vA.z);
+    bonusCore.rotation.y = visualTime * 2.8;
+    bonusHalo.rotation.x = visualTime * 2.2;
+    bonusHalo.rotation.y = -visualTime * 1.6;
+    bonusRing.position.set(_vA.x, 0.025, _vA.z);
+    const lifeFrac = THREE.MathUtils.clamp(bonus.timer / BONUS_DURATION, 0.15, 1);
+    bonusRing.scale.setScalar(0.55 + lifeFrac * 0.65);
+    bonusRingMat.opacity = bonus.timer < 2.5 ? 0.35 + Math.abs(Math.sin(visualTime * 14)) * 0.55 : 0.78;
+  }
+
+  // Corner gems gentle rotation & float
+  for (let i = 0; i < cornerGems.length; i++) {
+    const g = cornerGems[i];
+    g.rotation.y = visualTime * 0.9 + i * 0.8;
+    g.position.y = 1.18 + Math.sin(visualTime * 2.0 + i * 1.5) * 0.06;
+  }
+
+  // Ambient motes
+  if (state !== 'paused') {
+    for (let i = 0; i < AMBIENT_COUNT; i++) {
+      const s = ambientSeeds[i];
+      const a = s.angle + visualTime * s.speed;
+      ambientPositions[i * 3] = Math.cos(a) * s.radius;
+      ambientPositions[i * 3 + 1] = s.baseY + Math.sin(visualTime * 1.3 + s.phase) * 0.35;
+      ambientPositions[i * 3 + 2] = Math.sin(a) * s.radius;
+    }
+    ambientPoints.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // Burst particles
+  let anyParticle = false;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const p = burstData[i];
+    if (p.life <= 0) continue;
+    anyParticle = true;
+    p.life -= dt;
+    if (p.life <= 0) {
+      burstPositions[i * 3 + 1] = -999;
+      continue;
+    }
+    p.vy -= 14 * dt;
+    burstPositions[i * 3] += p.vx * dt;
+    burstPositions[i * 3 + 1] = Math.max(0.05, burstPositions[i * 3 + 1] + p.vy * dt);
+    burstPositions[i * 3 + 2] += p.vz * dt;
+  }
+  if (anyParticle) burstPoints.geometry.attributes.position.needsUpdate = true;
+
+  // Shockwave rings
+  for (const r of shockRings) {
+    if (r.life <= 0) continue;
+    r.life -= dt;
+    if (r.life <= 0) { r.mesh.visible = false; continue; }
+    const progress = 1 - r.life / r.maxLife;
+    r.mesh.scale.setScalar(1 + progress * 3.4);
+    r.mat.opacity = (1 - progress) * 0.78;
+  }
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

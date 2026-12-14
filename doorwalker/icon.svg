@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="56" fill="#1e2030"/>
+  <!-- Glowing Soul Halo -->
+  <ellipse cx="128" cy="40" rx="42" ry="11" fill="none" stroke="#7dcfff" stroke-width="8"/>
+  <!-- Stubby Running Legs -->
+  <path d="M98 194 L82 224 L68 220" fill="none" stroke="#e0af68" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M158 194 L176 220 L194 214" fill="none" stroke="#e0af68" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Golden Door Body -->
+  <path d="M74 200 L74 106 A54 54 0 0 1 182 106 L182 200 Z" fill="#e0af68"/>
+  <path d="M88 190 L88 110 A40 40 0 0 1 168 110 L168 190 Z" fill="#24283b"/>
+  <!-- Googly Eyes -->
+  <circle cx="110" cy="118" r="15" fill="#ffffff"/>
+  <circle cx="146" cy="118" r="15" fill="#ffffff"/>
+  <circle cx="114" cy="118" r="7" fill="#1a1b26"/>
+  <circle cx="150" cy="118" r="7" fill="#1a1b26"/>
+  <!-- Brass Doorknob -->
+  <circle cx="156" cy="154" r="9" fill="#f7d774"/>
+</svg>

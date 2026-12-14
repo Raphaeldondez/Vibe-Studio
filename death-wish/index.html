@@ -1,0 +1,2786 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Death Wish</title>
+<meta name="description" content="A brutally simple ragebait trap platformer that cheats">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; user-select: none; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 14px 20px auto 20px; display: flex; justify-content: space-between; align-items: center; font-size: 17px; pointer-events: none; z-index: 5; gap: 14px; }
+  .hud-pill { padding: 6px 14px; border-radius: 10px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); font-weight: 700; }
+  #lvl-pill { display: flex; align-items: center; gap: 10px; font-size: 16px; letter-spacing: 1px; }
+  #lvl-num { color: var(--accent); font-weight: 900; }
+  #lvl-name { color: var(--foreground); }
+
+  #cheat-banner { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; padding: 7px 18px; border-radius: 999px; background: color-mix(in srgb, var(--red) 28%, var(--background)); border: 2px solid var(--red); color: var(--foreground); font-size: 15px; font-weight: 900; letter-spacing: 1.5px; pointer-events: none; z-index: 6; box-shadow: 0 4px 18px rgba(0,0,0,0.35); }
+  #cheat-banner.show { display: flex; animation: pulseCheat 0.55s ease-in-out infinite alternate; }
+  @keyframes pulseCheat { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.04); } }
+
+  #taunt { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(8px); opacity: 0; padding: 9px 22px; border-radius: 12px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); color: var(--yellow); font-size: 19px; font-weight: 800; letter-spacing: 0.6px; pointer-events: none; z-index: 6; transition: opacity 0.14s, transform 0.14s; text-align: center; }
+  #taunt.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #fake-win { position: fixed; inset: 0; display: none; place-items: center; pointer-events: none; z-index: 7; }
+  #fake-win.show { display: grid; }
+  #fake-win > div { padding: 24px 44px; border-radius: 14px; background: color-mix(in srgb, var(--green) 24%, var(--background)); border: 2px solid var(--green); font-size: 48px; font-weight: 900; letter-spacing: 4px; color: var(--green); }
+  #fake-win.crash > div { background: color-mix(in srgb, var(--red) 28%, var(--background)); border-color: var(--red); color: var(--red); font-size: 38px; }
+
+  #lights-out { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; transition: opacity 0.25s; background: radial-gradient(circle 165px at var(--lx, 50%) var(--ly, 50%), transparent 0%, rgba(5, 6, 12, 0.94) 100%); }
+  #lights-out.show { opacity: 1; }
+
+  #blood-flash { position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0; transition: opacity 0.08s; background: radial-gradient(ellipse at center, transparent 42%, rgba(190, 12, 28, 0.68) 100%); }
+  #blood-flash.show { opacity: 1; }
+
+  #wwe-callout { position: fixed; top: 24%; left: 50%; transform: translate(-50%, -50%) scale(0.4) rotate(-8deg); opacity: 0; pointer-events: none; z-index: 9; padding: 10px 28px; border-radius: 12px; background: linear-gradient(135deg, #c8102e, #ff5e00); border: 4px solid #ffe047; color: #fffdf0; font-size: 42px; font-weight: 900; letter-spacing: 3px; text-shadow: 0 4px 0 #1a060b; box-shadow: 0 10px 35px rgba(0,0,0,0.6); transition: transform 0.09s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.12s; white-space: nowrap; }
+  #wwe-callout.show { opacity: 1; transform: translate(-50%, -50%) scale(1.06) rotate(-5deg); }
+
+  .lvl-grid { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; margin: 12px auto 6px; max-width: 560px; }
+  .lvl-btn { padding: 7px 0; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); background: color-mix(in srgb, var(--background) 70%, var(--muted)); color: var(--foreground); font-size: 13px; font-weight: 800; transition: all 0.1s; }
+  .lvl-btn.brutal { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+  .lvl-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 26%, var(--background)); color: var(--foreground); }
+  .lvl-btn.locked { opacity: 0.34; cursor: not-allowed; }
+  .lvl-btn:not(.locked):hover { border-color: var(--yellow); }
+
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 48%, transparent); z-index: 10; }
+  .screen.show { display: grid; }
+  .screen > div { max-width: 620px; width: min(90vw, 620px); padding: 28px 40px; border-radius: 14px; background: color-mix(in srgb, var(--background) 92%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; cursor: pointer; font-family: inherit; }
+  .screen h1 { margin: 0 0 12px; font-size: 60px; letter-spacing: 4px; color: var(--red); }
+  .screen p { margin: 8px 0; font-size: 17px; }
+  .key { color: var(--accent); font-weight: 700; }
+  .dim { color: color-mix(in srgb, var(--foreground) 58%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 17px; text-align: left; }
+  .btn-row { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+  .ui-btn { padding: 9px 22px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--background) 75%, var(--muted)); color: var(--foreground); font-size: 15px; font-weight: 700; }
+  .ui-btn.primary { background: var(--red); border-color: var(--red); color: var(--background); font-weight: 900; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div class="hud-pill"><span id="score">0 deaths</span></div>
+  <div id="lvl-pill" class="hud-pill"><span id="lvl-num">LVL 1/12</span><span class="dim">·</span><span id="lvl-name">JUST WALK RIGHT</span></div>
+  <div class="hud-pill dim">BEST <span id="best">—</span></div>
+</div>
+
+<div id="lights-out"></div>
+<div id="blood-flash"></div>
+<div id="wwe-callout">POW!!</div>
+<div id="cheat-banner"><span id="cheat-text">[CHEAT] CONTROLS REVERSED!</span></div>
+<div id="taunt">Welcome to Death Wish.</div>
+<div id="fake-win"><div id="fake-win-text">YOU WIN!! ...JK</div></div>
+
+<div id="title" class="screen show"><div>
+  <h1>DEATH WISH</h1>
+  <p>Reach the golden door across 22 brutal ragebait levels.<br>Trust nothing. Levels 13–22 bring Doorwalker traps, gore, and WWE Monkeys.</p>
+  <div id="lvl-grid" class="lvl-grid"></div>
+  <div class="btn-row">
+    <button id="play-btn" class="ui-btn primary" type="button">PLAY (SPACE)</button>
+    <button id="fresh-btn" class="ui-btn" type="button" hidden>NEW RUN (LVL 1)</button>
+    <button id="unlock-btn" class="ui-btn" type="button">UNLOCK ALL 22</button>
+  </div>
+  <p style="margin-top:12px;"><span class="key">← →</span> / <span class="key">A D</span> Move · <span class="key">Space</span> / <span class="key">W</span> / <span class="key">↑</span> Jump · <span class="key">R</span> Retry Level</p>
+  <p class="dim">? for controls · Esc to return to Game Vibes</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">YOU SURVIVED!</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to suffer again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">← → / A D</td><td>Run left / right (unless swapped!)</td></tr>
+    <tr><td class="key">Space / W / ↑</td><td>Jump (hold for higher jump)</td></tr>
+    <tr><td class="key">R</td><td>Instant retry current level</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to Game Vibes</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'death-wish';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'lower';                  // fewer deaths is better; only a won run sets best
+const formatScore = value => value === 1 ? '1 death' : `${Math.floor(value)} deaths`;
+const KEY_REPEAT = false;
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 32, 72);
+
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 120);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.85 : 1.0));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.15 : 1.45);
+sun.position.set(5, 14, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 12, bottom: -12, near: 1, far: 40 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+  retry: ['KeyR'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — DEATH WISH (Simple Ragebait Trap Platformer That Cheats!)
+// =============================================================================
+const HERO_W = 0.70, HERO_H = 0.76;
+const GRAV = 30.0;              // Smooth, forgiving gravity (max jump = 2.82 tiles!)
+const JUMP_V = 13.0;            // Generous jump height so every jump feels crisp & fair
+const RUN_SPD = 6.5;
+
+function mixC(a, b, t) { return new THREE.Color(a).lerp(new THREE.Color(b), t); }
+function hexC(c) { return typeof c === 'string' ? c : '#' + c.getHexString(); }
+function whiteMix(c, t) { return mixC(c, '#ffffff', t); }
+function blackMix(c, t) { return mixC(c, '#000000', t); }
+
+const TAUNTS = {
+  pit:     ['You trusted the floor?', 'Watch your step lol', 'Floor.exe has stopped working.', 'Gravity sends its regards.'],
+  spike:   ['Pointy, right?', 'Skill issue.', 'Nice jump. Too bad.', 'Did you not see those? (No, they were hidden.)'],
+  bonk:    ['BONK!', 'Headache?', 'That block definitely existed before.', 'Invisible walls are totally fair.'],
+  door:    ['The door has social anxiety.', 'Too slow! Door left.', 'It really didn\'t want to see you.'],
+  cheat:   ['Map used CHEAT. It\'s super effective!', 'Controls? More like suggestions.', 'Physics? Never heard of it.'],
+  fake:    ['FAKE CHECKPOINT LOL', 'Did you really celebrate?', 'Trust nobody. Especially green flags.'],
+  crusher: ['Pancake mode activated.', 'Squished!', 'Ceiling check: PASSED.'],
+  laser:   ['Door fights back!', 'Dodge that next time.', 'Surprise delivery!'],
+  wall:    ['Personal space invaded.', 'Run faster!!', 'Walls are closing in!'],
+  ice:     ['Who waxed the floor?!', 'Slippery when raging.', 'Brakes not included!'],
+  dark:    ['Who turned off the lights?!', 'Forgot to pay the power bill.', 'Trust your memory!'],
+  wwe:     ['BY GAWD, HE IS BROKEN IN HALF!!', 'SUPLEX CITY, POPULATION: YOU.', 'KONGO BONGOS RETAINS THE BELT!!', 'RKO OUTTA NOWHERE!!'],
+  mimic:   ['THAT DOOR HAD TEETH!!', 'Delicious. 10/10 would chomp again.', 'Check for fangs before knocking.'],
+  corpse:  ['Step on your own corpse to survive!', 'Nice tombstone. Try standing on it.', 'Brutal... and useful!'],
+  doorCtrl:['WAIT... YOU ARE THE DOOR NOW!', 'The door has legs AND trust issues.'],
+  mirror:  ['Mirror mirror, split in two.', 'Left is right, Door is left!'],
+};
+function pickTaunt(cat) {
+  const arr = TAUNTS[cat] || TAUNTS.spike;
+  return arr[Math.floor(random() * arr.length)];
+}
+
+// =============================================================================
+// 12 HAND-CRAFTED RAGEBAIT LEVELS (x ∈ [-10..10], y ∈ [-5.5..5.5])
+// Max jump height = 2.82 tiles, max jump length = 5.65 tiles.
+// Every single required step-up <= 1.95 tiles & gap <= 3.0 tiles -> 100% BEATABLE!
+// =============================================================================
+const LEVELS = [
+  {
+    name: 'JUST WALK RIGHT',
+    spawn: [-8.2, -1.5],
+    door: [8.0, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 7.5, h: 3.5 },
+      { x: -2.5, y: -5.5, w: 2.5, h: 3.5, trap: 'dropPit', trigX: -3.2, dy: -6.5, speed: 22, taunt: 'pit' },
+      { x: 0.0, y: -5.5, w: 10.0, h: 3.5 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 5.0, y: -2.0, count: 2, dir: 'up', hidden: true, trigX: 3.9, taunt: 'spike' },
+    ],
+    zones: [],
+    props: [],
+  },
+  {
+    name: 'TRUST ISSUES',
+    spawn: [-8.4, -1.2],
+    door: [8.1, -1.5],
+    blocks: [
+      { x: -10, y: -5.5, w: 4.2, h: 3.8 },
+      { x: -4.7, y: 0.65, w: 1.1, h: 0.9, invisible: true, taunt: 'bonk' },
+      { x: -3.4, y: -2.6, w: 3.3, h: 0.9, trap: 'slideBounce', trigX: -5.0, dx: 2.0, speed: 11 },
+      { x: 1.5, y: -2.2, w: 3.0, h: 0.85, trap: 'crumble', delay: 0.42, taunt: 'pit' },
+      { x: 6.3, y: -5.5, w: 3.7, h: 4.0 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 6.9, y: -1.5, count: 1, dir: 'up', hidden: true, trigX: 5.7, taunt: 'spike' },
+    ],
+    zones: [],
+    props: [],
+  },
+  {
+    name: 'RUNAWAY DOOR',
+    spawn: [-8.3, -1.5],
+    door: [3.2, -2.0, { runaway: { trigX: 1.6, toX: 8.3, toY: -2.0 } }],
+    blocks: [
+      { x: -10, y: -5.5, w: 12.2, h: 3.5 },
+      { x: 2.2, y: -5.5, w: 2.6, h: 3.5, trap: 'dropPit', trigX: 1.6, dy: -6.5, speed: 20, taunt: 'door' },
+      { x: 4.8, y: -5.5, w: 5.2, h: 3.5 },
+      { x: 5.7, y: 2.8, w: 1.5, h: 1.7, trap: 'crusher', trigX: 4.7, dropY: -2.0, speed: 17, taunt: 'crusher' },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -3.2, y: -2.0, count: 2, dir: 'up', trap: 'scoot', trigX: -4.4, dx: 1.1, speed: 8.5, taunt: 'spike' },
+    ],
+    zones: [],
+    props: [],
+  },
+  {
+    name: 'OPPOSITE DAY',
+    spawn: [-8.5, -2.0],
+    door: [8.2, 0.2],
+    blocks: [
+      { x: -10, y: -5.5, w: 5.3, h: 3.0 },
+      { x: -3.0, y: -5.5, w: 4.6, h: 3.8 },
+      { x: 3.1, y: -5.5, w: 2.4, h: 4.7 },
+      { x: 5.5, y: -5.5, w: 1.5, h: 5.7, trap: 'dropPit', trigX: 4.8, dy: -6.5, speed: 19, taunt: 'pit' },
+      { x: 7.0, y: -5.5, w: 3.0, h: 5.7 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -0.6, y: -1.7, count: 1, dir: 'up', hidden: false, taunt: 'spike' },
+    ],
+    zones: [
+      { x: -1.8, y: -5, w: 12, h: 10, cheat: 'reverse', label: '[CHEAT] LEFT ↔ RIGHT SWAPPED!' },
+    ],
+    props: [
+      { type: 'fakeCheckpoint', x: -2.2, y: -1.7 },
+    ],
+  },
+  {
+    name: 'GRAVITY HACK',
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 5.0, h: 3.0 },
+      { x: -5.0, y: -5.5, w: 10.0, h: 1.4 },
+      { x: -6.0, y: 3.1, w: 4.6, h: 1.5 },
+      { x: -1.4, y: 3.1, w: 2.2, h: 1.5, trap: 'dropPit', trigX: -2.0, dy: 4.0, speed: 16, taunt: 'cheat' },
+      { x: 0.8, y: 3.1, w: 5.2, h: 1.5 },
+      { x: 5.0, y: -5.5, w: 5.0, h: 3.0 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -4.8, y: -4.1, count: 13, dir: 'up', taunt: 'spike' },
+      { x: 2.3, y: 3.1, count: 2, dir: 'down', hidden: true, trigX: 1.2, taunt: 'spike' },
+    ],
+    zones: [
+      { x: -4.6, y: -4.5, w: 9.2, h: 9.0, cheat: 'gravity', label: '[CHEAT] GRAVITY INVERTED!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'WALLS HAVE EYES',
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 4.9, h: 3.0 },
+      { x: -3.2, y: -5.5, w: 5.8, h: 3.0 },
+      { x: 4.4, y: -2.5, w: 1.2, h: 3.8, ghost: true },
+      { x: 2.6, y: -5.5, w: 1.8, h: 3.0, trap: 'dropPit', trigX: 1.6, dy: -6.5, speed: 19, taunt: 'pit' },
+      { x: 4.4, y: -5.5, w: 5.6, h: 3.0 },
+      { x: 3.9, y: 1.3, w: 2.4, h: 0.7 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 4.2, y: 2.0, count: 3, dir: 'up', hidden: true, trigX: 2.6, taunt: 'spike' },
+      { x: 8.0, y: -2.1, count: 1, dir: 'left', projectile: true, trigX: -1.8, speed: 10.5, taunt: 'laser' },
+    ],
+    zones: [
+      { x: -0.5, y: -5, w: 11, h: 10, cheat: 'tiltFakeWin', label: '[CHEAT] CAMERA TILTED!' },
+    ],
+    props: [],
+  },
+  {
+    // FIXED! Step 1 top = -0.6 (+1.9 from -2.5), Step 2 top = +1.2 (+1.8 from -0.6), max jump = 2.82!
+    name: 'SHRINKING ROOM',
+    spawn: [-7.4, -2.0],
+    door: [8.1, 1.2],
+    blocks: [
+      { x: -10, y: -5.5, w: 13.0, h: 3.0 },
+      { x: 3.0, y: -5.5, w: 2.2, h: 3.0, trap: 'dropPit', trigX: 2.3, dy: -6.5, speed: 18, taunt: 'pit' },
+      { x: 5.2, y: -5.5, w: 4.8, h: 3.0 },
+      // Easily reachable stepping stones (+1.9 and +1.8 vertical steps!)
+      { x: 1.9, y: -1.2, w: 2.8, h: 0.6 },
+      { x: 6.1, y: 0.6, w: 3.9, h: 0.6 },
+      // Slower chasing spike wall (1.55 u/s) sliding cleanly between floor (-2.5) and ceiling (+4.5)!
+      { x: -10.5, y: -2.48, w: 1.2, h: 6.96, trap: 'chaseWall', speed: 1.55, maxX: 0.2, taunt: 'wall' },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -2.5, y: -2.5, count: 2, dir: 'up', hidden: true, trigX: -3.8, taunt: 'spike' },
+      { x: 7.4, y: -2.5, count: 2, dir: 'up', hidden: true, trigX: 6.3, taunt: 'door' },
+    ],
+    zones: [
+      { x: -1.5, y: -5, w: 12, h: 10, cheat: 'turbo', label: '[CHEAT] TURBO SPEED x1.3!' },
+    ],
+    props: [
+      { type: 'fakeDoor', x: 8.3, y: -2.5 },
+    ],
+  },
+  {
+    name: 'FAKE FREEBIE',
+    spawn: [-8.4, -2.0],
+    door: [8.2, -0.6],
+    blocks: [
+      { x: -10, y: -5.5, w: 14.2, h: 3.0 },
+      // Tall wall that becomes impossible with Tiny Jump — use the hidden bounce pad behind the fake SKIP!
+      { x: 4.2, y: -5.5, w: 5.8, h: 4.9 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -0.6, y: -2.5, count: 1, dir: 'up', hidden: true, trigX: -1.7, taunt: 'spike' },
+      { x: 5.5, y: -0.6, count: 2, dir: 'up', hidden: true, trigX: 4.1, taunt: 'spike' },
+    ],
+    zones: [
+      // CHEAT: Tiny Jump + fake crash flash in the middle!
+      { x: -3.5, y: -5, w: 6.0, h: 10, cheat: 'tinyJumpCrash', label: '[CHEAT] TINY JUMP!!' },
+    ],
+    props: [
+      { type: 'fakeCheckpoint', x: -3.0, y: -2.5 },
+      // Spring bounce pad right before the tall wall!
+      { type: 'bouncePad', x: 2.9, y: -2.5 },
+    ],
+  },
+  {
+    name: 'SLIPPERY ICE',
+    spawn: [-8.5, -2.0],
+    door: [8.2, -2.0, { runaway: { trigX: 6.8, toX: -7.8, toY: 0.4 } }],
+    blocks: [
+      { x: -10, y: -5.5, w: 6.5, h: 3.0 },
+      { x: -1.6, y: -5.5, w: 4.6, h: 3.0 },
+      { x: 4.8, y: -5.5, w: 5.2, h: 3.0 },
+      // High return platforms when the door runs ALL THE WAY BACK LEFT!
+      { x: 1.5, y: -0.9, w: 2.8, h: 0.6 },
+      { x: -3.2, y: -0.2, w: 2.8, h: 0.6 },
+      { x: -9.5, y: -0.2, w: 3.8, h: 0.6 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 0.5, y: -2.5, count: 1, dir: 'up', hidden: true, trigX: -0.8, taunt: 'ice' },
+    ],
+    zones: [
+      { x: -9.5, y: -5, w: 19, h: 10, cheat: 'ice', label: '[CHEAT] ZERO FRICTION ICE!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'THE CEILING LIES',
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 4.5, h: 3.0 },
+      { x: -5.5, y: -5.5, w: 11.0, h: 1.4 },
+      // Ceiling stepping stones with a crumbling trap tile!
+      { x: -6.0, y: 3.1, w: 4.2, h: 1.4 },
+      { x: -1.8, y: 3.1, w: 3.0, h: 1.4, trap: 'crumbleUp', delay: 0.40, taunt: 'cheat' },
+      { x: 1.2, y: 3.1, w: 4.8, h: 1.4 },
+      { x: 5.5, y: -5.5, w: 4.5, h: 3.0 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -5.3, y: -4.1, count: 15, dir: 'up', taunt: 'spike' },
+      // Giant terrifying wall of FAKE GHOST SPIKES in front of the door — walk right through!
+      { x: 6.2, y: -2.5, count: 3, dir: 'up', ghostSpike: true },
+    ],
+    zones: [
+      { x: -5.0, y: -4.5, w: 10.0, h: 9.0, cheat: 'gravity', label: '[CHEAT] GRAVITY INVERTED!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'BLIND FAITH',
+    spawn: [-8.5, -2.0],
+    door: [8.2, -1.6],
+    blocks: [
+      { x: -10, y: -5.5, w: 5.2, h: 3.0 },
+      { x: -2.8, y: -5.5, w: 3.6, h: 3.0 },
+      { x: 0.8, y: -5.5, w: 2.0, h: 3.0, trap: 'dropPit', trigX: 0.0, dy: -6.5, speed: 18, taunt: 'dark' },
+      { x: 2.8, y: -5.5, w: 2.4, h: 3.4 },
+      { x: 6.8, y: -5.5, w: 3.2, h: 3.9 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -1.4, y: -2.5, count: 1, dir: 'up', taunt: 'dark' },
+      // Boomerang flying spike!
+      { x: 8.2, y: -1.9, count: 1, dir: 'left', projectile: true, boomerang: true, trigX: -2.0, speed: 9.8, taunt: 'laser' },
+    ],
+    zones: [
+      { x: -5.5, y: -5, w: 16, h: 10, cheat: 'lightsOut', label: '[CHEAT] LIGHTS OUT!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'FINAL WISH',
+    spawn: [-8.6, -1.6],
+    door: [4.8, -2.0, { runaway: { trigX: 3.6, toX: 8.3, toY: -2.0 } }],
+    blocks: [
+      { x: -10, y: -5.5, w: 3.6, h: 3.5 },
+      { x: -6.4, y: -2.7, w: 2.6, h: 0.7, trap: 'crumble', delay: 0.42, taunt: 'pit' },
+      { x: -2.5, y: -5.5, w: 5.5, h: 3.5 },
+      { x: -2.3, y: 0.55, w: 1.1, h: 0.9, invisible: true, taunt: 'bonk' },
+      { x: 3.0, y: -5.5, w: 2.5, h: 3.5, trap: 'dropPit', trigX: 3.6, dy: -6.5, speed: 20, taunt: 'door' },
+      { x: 5.5, y: -5.5, w: 4.5, h: 3.5 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -0.2, y: -2.0, count: 1, dir: 'up', hidden: true, trigX: -1.3, taunt: 'spike' },
+      { x: 8.2, y: -1.6, count: 1, dir: 'left', projectile: true, trigX: 0.8, speed: 10.5, taunt: 'laser' },
+    ],
+    zones: [
+      { x: -1.8, y: -5, w: 4.5, h: 10, cheat: 'reverse', label: '[CHEAT] CONTROLS REVERSED (MID ZONE)!' },
+    ],
+    props: [],
+  },
+  // =========================================================================
+  // LEVELS 13–22: BRUTAL DOORWALKER-INSPIRED RAGEBAIT + WWE MONKEYS!
+  // =========================================================================
+  {
+    name: 'THE DOOR IS YOU?!',
+    controlDoor: true,
+    spawn: [-8.2, -2.0],
+    door: [7.8, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 3.8, h: 3.5 },
+      { x: -4.2, y: -5.5, w: 6.2, h: 3.5 },
+      { x: 2.0, y: -5.5, w: 2.5, h: 3.5, trap: 'dropPit', trigX: 4.8, trigLeft: true, dy: -6.5, speed: 20, taunt: 'pit' },
+      { x: 4.5, y: -5.5, w: 5.5, h: 3.5 },
+      { x: 0.6, y: 0.45, w: 1.1, h: 0.9, invisible: true, taunt: 'bonk' },
+      { x: -7.0, y: 2.8, w: 1.4, h: 1.7, trap: 'crusher', trigX: -5.4, trigLeft: true, dropY: -2.0, speed: 17, taunt: 'crusher' },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -2.2, y: -2.0, count: 2, dir: 'up', hidden: true, trigX: -0.5, trigLeft: true, taunt: 'spike' },
+    ],
+    zones: [
+      { x: -9.5, y: -5, w: 19, h: 10, cheat: 'doorCtrl', label: '[CHEAT] YOU CONTROL THE DOOR?!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'ENTER THE MONKEY',
+    spawn: [-8.3, -2.0],
+    door: [8.3, -0.5],
+    blocks: [
+      { x: -10, y: -5.5, w: 11.8, h: 3.5 },
+      { x: 1.8, y: -5.5, w: 2.4, h: 3.5, trap: 'dropPit', trigX: 1.1, dy: -6.5, speed: 20, taunt: 'pit' },
+      { x: 4.2, y: -5.5, w: 2.3, h: 3.5 },
+      { x: 6.5, y: -5.5, w: 3.5, h: 5.0 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -1.6, y: -2.0, count: 1, dir: 'up', hidden: true, trigX: -2.7, taunt: 'spike' },
+    ],
+    monkeys: [
+      { x: -9.4, y: 2.8, trigX: -4.4, speed: 5.1, name: 'KONGO BONGOS' },
+    ],
+    zones: [],
+    props: [],
+  },
+  {
+    name: "DON'T LOOK BACK",
+    spawn: [-6.8, -2.0],
+    door: [8.3, -0.4],
+    blocks: [
+      { x: -10, y: -5.5, w: 6.5, h: 3.5 },
+      { x: -3.5, y: -2.7, w: 3.0, h: 0.7, trap: 'crumble', delay: 0.55, taunt: 'pit' },
+      { x: 0.2, y: -5.5, w: 5.3, h: 3.5 },
+      { x: 6.6, y: -5.5, w: 3.4, h: 5.1 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 2.6, y: -2.0, count: 1, dir: 'up', hidden: true, trigX: 1.5, taunt: 'spike' },
+    ],
+    monkeys: [
+      { x: -9.4, y: -2.0, trigX: -6.4, speed: 6.6, shy: true, name: 'SHY KONGO' },
+    ],
+    zones: [
+      { x: -9.5, y: -5, w: 19, h: 10, cheat: 'shyMonkey', label: '[CHEAT] STARE LEFT TO FREEZE THE MONKEY!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'DOOR MIMICS',
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0, { runaway: { trigX: 6.6, toX: 8.3, toY: 1.3 } }],
+    blocks: [
+      { x: -10, y: -5.5, w: 20, h: 3.5 },
+      { x: 6.5, y: 0.6, w: 3.5, h: 0.7 },
+      { x: 2.2, y: 2.8, w: 1.5, h: 1.7, trap: 'crusher', trigX: 1.1, dropY: -2.0, speed: 17, taunt: 'crusher' },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [],
+    zones: [],
+    props: [
+      { type: 'mimicDoor', x: -3.6, y: -2.0 },
+      { type: 'mimicDoor', x: 0.3, y: -2.0 },
+      { type: 'bouncePad', x: 4.4, y: -2.0 },
+      { type: 'mimicDoor', x: 5.8, y: -2.0 },
+    ],
+  },
+  {
+    name: 'MIRROR PAIN',
+    mirrorDoor: true,
+    spawn: [-8.2, -2.0],
+    door: [8.2, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 8.2, h: 3.5 },
+      { x: -1.8, y: -5.5, w: 3.6, h: 1.2 },
+      { x: 1.8, y: -5.5, w: 8.2, h: 3.5 },
+      { x: -1.8, y: -1.1, w: 3.6, h: 0.6 },
+      { x: -3.0, y: 0.55, w: 1.0, h: 0.85, invisible: true, taunt: 'bonk' },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -1.6, y: -4.3, count: 5, dir: 'up', taunt: 'spike' },
+      { x: -5.2, y: -2.0, count: 1, dir: 'up', hidden: true, trigX: -6.3, taunt: 'spike' },
+    ],
+    zones: [
+      { x: -9.5, y: -5, w: 19, h: 10, cheat: 'mirror', label: '[CHEAT] DOOR MIRRORS YOUR MOVES!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'GRAVITY TORTURE',
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 6.2, h: 3.5 },
+      { x: -3.8, y: -5.5, w: 5.0, h: 1.2 },
+      { x: -5.2, y: 3.2, w: 7.4, h: 1.3 },
+      { x: 1.2, y: -5.5, w: 3.2, h: 3.5 },
+      { x: 3.2, y: 3.2, w: 4.2, h: 1.3 },
+      { x: 4.4, y: -5.5, w: 2.0, h: 1.2 },
+      { x: 6.4, y: -5.5, w: 3.6, h: 3.5 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -3.6, y: -4.3, count: 7, dir: 'up', taunt: 'spike' },
+      { x: 4.5, y: -4.3, count: 3, dir: 'up', taunt: 'spike' },
+      { x: 0.2, y: 3.2, count: 1, dir: 'down', hidden: true, trigX: -0.9, taunt: 'spike' },
+    ],
+    zones: [
+      { x: -9.5, y: -5, w: 19, h: 10, cheat: 'flipOnJump', label: '[CHEAT] JUMP = FLIP GRAVITY!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'SAFE BRIDGE (LIAR)',
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 4.5, h: 3.5 },
+      { x: -5.5, y: -5.5, w: 11.0, h: 1.2 },
+      { x: 5.5, y: -5.5, w: 4.5, h: 3.5 },
+      { x: -4.2, y: -2.7, w: 3.8, h: 0.72, trap: 'crumble', delay: 0.36, signText: '100% SAFE BRIDGE', trollText: 'SYKE!! LOL', taunt: 'pit' },
+      { x: 0.6, y: -2.0, w: 3.6, h: 0.72, trap: 'slideRight', trigX: -1.8, dx: 1.6, speed: 5.5, signText: 'ACTUALLY SAFE', taunt: 'pit' },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -5.4, y: -4.3, count: 17, dir: 'up', taunt: 'spike' },
+      { x: 8.2, y: -1.3, count: 1, dir: 'left', projectile: true, boomerang: true, trigX: 0.4, speed: 9.2, taunt: 'laser' },
+    ],
+    zones: [],
+    props: [],
+  },
+  {
+    name: 'TAG TEAM SMACKDOWN',
+    spawn: [-8.2, -2.0],
+    door: [8.4, 0.9],
+    blocks: [
+      { x: -10, y: -5.5, w: 20, h: 3.5 },
+      { x: 0.2, y: 0.2, w: 9.8, h: 0.7 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 5.0, y: 0.9, count: 2, dir: 'up', hidden: true, trigX: 3.8, taunt: 'spike' },
+    ],
+    monkeys: [
+      { x: -9.5, y: 2.8, trigX: -5.5, speed: 4.8, name: 'KONGO BONGOS' },
+      { x: 9.1, y: 2.8, trigX: -0.6, speed: 5.0, name: 'MACHO CHIMP' },
+    ],
+    zones: [],
+    props: [
+      { type: 'bouncePad', x: 1.6, y: -2.0 },
+      { type: 'mimicDoor', x: 8.4, y: -2.0 },
+    ],
+  },
+  {
+    name: 'YOUR OWN GRAVE',
+    corpsePlatforms: true,
+    spawn: [-8.5, -2.0],
+    door: [8.3, -2.0],
+    blocks: [
+      { x: -10, y: -5.5, w: 6.5, h: 3.5 },
+      { x: -3.5, y: -5.5, w: 7.2, h: 1.8 },
+      { x: 3.7, y: -5.5, w: 6.3, h: 3.5 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: -3.4, y: -3.7, count: 11, dir: 'up', taunt: 'corpse' },
+      { x: 5.6, y: -2.0, count: 1, dir: 'up', hidden: true, trigX: 4.5, taunt: 'spike' },
+    ],
+    zones: [
+      { x: -9.5, y: -5, w: 19, h: 10, cheat: 'corpse', label: '[TIP] YOUR CORPSES STAY AS PLATFORMS!' },
+    ],
+    props: [],
+  },
+  {
+    name: 'ABSOLUTE DEATH WISH',
+    spawn: [-8.6, -2.0],
+    door: [6.5, 0.5, { runaway: { trigX: 5.4, toX: 8.6, toY: 2.5 } }],
+    blocks: [
+      { x: -10, y: -5.5, w: 4.6, h: 3.5 },
+      { x: -5.4, y: -2.7, w: 2.6, h: 0.7, trap: 'crumble', delay: 0.45, taunt: 'pit' },
+      { x: -2.0, y: -5.5, w: 5.8, h: 3.5 },
+      { x: -0.6, y: 0.55, w: 1.0, h: 0.85, invisible: true, taunt: 'bonk' },
+      { x: 4.0, y: -0.2, w: 6.0, h: 0.7 },
+      { x: 4.3, y: 1.4, w: 1.3, h: 0.5 },
+      { x: 7.5, y: 2.0, w: 2.5, h: 0.5 },
+      { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
+    ],
+    spikes: [
+      { x: 9.2, y: 0.85, count: 1, dir: 'left', projectile: true, trigX: 4.2, speed: 9.5, taunt: 'laser' },
+    ],
+    monkeys: [
+      { x: -9.5, y: 2.6, trigX: -5.0, speed: 4.6, name: 'FINAL BOSS KONGO' },
+    ],
+    zones: [
+      { x: -1.6, y: -5, w: 3.0, h: 10, cheat: 'reverse', label: '[CHEAT] CONTROLS REVERSED!' },
+    ],
+    props: [
+      { type: 'mimicDoor', x: 1.2, y: -2.0 },
+      { type: 'bouncePad', x: 2.8, y: -2.0 },
+    ],
+  },
+];
+
+// =============================================================================
+// SHARED RESOURCES, HERO, PARTICLES & PROCEDURAL TEXTURES
+// =============================================================================
+let composer = null;
+let baseCamZ = 20;
+let levelGroup = null, stainGroup = null, deathGroup = null;
+let heroMesh, heroEyeMat, heroFaceTex, heroFaceCtx;
+let doorGroup, doorGlowMat, doorLegs, doorEyes;
+let burstPoints, burstPosArr, burstVel = [], burstLife = [];
+let dustPoints, dustPosArr;
+
+// Shared geometries & materials
+let blockMat, ghostMat, crumbleMat, crusherMat, hiddenBonkMat, spikeMat, fakeFlagMat, chaseWallMat, bounceMat;
+let bloodMat, darkBloodMat, corpseMat;
+
+// Runtime state
+let currentLevel = 0;
+let maxUnlockedLevel = 0;       // Level keeping: tracks highest unlocked level!
+let selectedStartLevel = 0;
+let hero = { x: -8, y: -1, vx: 0, vy: 0, onGround: false, coyote: 0, jumpBuf: 0, facing: 1, alive: true, deadTimer: 0, scaleX: 1, scaleY: 1, gravSign: 1 };
+let activeBlocks = [], activeSpikes = [], activeZones = [], activeProps = [], activeMonkeys = [];
+let corpseBlocks = [];          // Level 21 persistent bloody corpse platforms
+let doorState = { x: 8, y: -2, vx: 0, vy: 0, onGround: false, coyote: 0, jumpBuf: 0, facing: -1, targetX: 8, targetY: -2, runaway: null, moved: false };
+let activeCheat = null;
+let camTilt = 0, fakeWinTimer = 0, tauntTimer = 0, bloodFlashTimer = 0, wweCalloutTimer = 0;
+let deathAnim = null, deathCycle = 0;
+let levelStains = [];
+let clearPause = 0;
+let hasSavedRun = false;
+
+function makeTileTexture(baseColor, lineColor, seamless = false) {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = hexC(baseColor);
+  ctx.fillRect(0, 0, 128, 128);
+  // Subtle stone grain so lighting catches cleanly without telegraphing trap seams!
+  ctx.fillStyle = hexC(lineColor);
+  ctx.globalAlpha = 0.16;
+  for (let i = 0; i < 64; i++) {
+    const gx = (i * 37) % 128, gy = (i * 53) % 128;
+    ctx.fillRect(gx, gy, 8, 4);
+  }
+  ctx.globalAlpha = 1;
+  if (!seamless) {
+    ctx.strokeStyle = hexC(lineColor);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 120, 120);
+  } else {
+    // Crisp top walking-edge highlight only — blends trap pits 100% invisibly with solid floor!
+    ctx.fillStyle = hexC(whiteMix(baseColor, 0.22));
+    ctx.fillRect(0, 0, 128, 10);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeHeroFaceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  heroFaceCtx = c.getContext('2d');
+  heroFaceTex = new THREE.CanvasTexture(c);
+  heroFaceTex.colorSpace = THREE.SRGBColorSpace;
+  drawHeroFace('normal', 1);
+  return heroFaceTex;
+}
+
+function drawHeroFace(mood = 'normal', facing = 1) {
+  const ctx = heroFaceCtx;
+  if (!ctx) return;
+  ctx.fillStyle = hexC(PALETTE.accent);
+  ctx.fillRect(0, 0, 128, 128);
+  // Subtle forehead highlight
+  ctx.fillStyle = hexC(whiteMix(PALETTE.accent, 0.28));
+  ctx.fillRect(0, 0, 128, 16);
+
+  const ox = facing * 8;
+  ctx.fillStyle = hexC(whiteMix(PALETTE.foreground, 0.96));
+  const dark = hexC(blackMix(PALETTE.background, 0.85));
+  if (mood === 'dead') {
+    ctx.strokeStyle = dark; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    for (const ex of [42, 86]) {
+      ctx.beginPath(); ctx.moveTo(ex - 10, 44); ctx.lineTo(ex + 10, 64); ctx.moveTo(ex + 10, 44); ctx.lineTo(ex - 10, 64); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(64, 96, 12, Math.PI, 0); ctx.stroke();
+  } else {
+    const h = mood === 'panic' ? 28 : 22;
+    for (const ex of [42 + ox, 86 + ox]) {
+      ctx.fillRect(ex - 11, 42, 22, h);
+      ctx.fillStyle = dark;
+      ctx.fillRect(ex - 4 + facing * 4, 48, 9, 10);
+      ctx.fillStyle = hexC(whiteMix(PALETTE.foreground, 0.96));
+    }
+    // Mouth
+    ctx.fillStyle = dark;
+    if (mood === 'panic') ctx.fillRect(54 + ox, 84, 20, 16);
+    else ctx.fillRect(52 + ox, 88, 24, 6);
+  }
+  heroFaceTex.needsUpdate = true;
+}
+
+function makeBonkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = hexC(PALETTE.yellow);
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = hexC(blackMix(PALETTE.background, 0.7));
+  ctx.lineWidth = 8; ctx.strokeRect(4, 4, 120, 120);
+  ctx.fillStyle = hexC(blackMix(PALETTE.background, 0.8));
+  ctx.font = '900 72px ui-monospace, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('?', 64, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSignTexture(text, isTroll = false) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 112;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = isTroll ? '#5a0e1b' : hexC(mixC(PALETTE.background, PALETTE.accent, 0.25));
+  ctx.fillRect(0, 0, 512, 112);
+  ctx.strokeStyle = isTroll ? '#ff3b5c' : PALETTE.yellow;
+  ctx.lineWidth = 10; ctx.strokeRect(5, 5, 502, 102);
+  ctx.fillStyle = isTroll ? '#ffe047' : PALETTE.yellow;
+  ctx.font = '900 38px ui-monospace, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 58);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// =============================================================================
+// SYNTHESIZED COMEDIC RAGEBAIT + BRUTAL WWE AUDIO
+// =============================================================================
+function sfxJump() { sound(300, 0.09, 'square', 640, 0.11); }
+function sfxTrap() { sound(240, 0.11, 'triangle', 760, 0.12); }
+function sfxBonk() { sound(185, 0.12, 'sawtooth', 75, 0.16); noise(0.08, 0.14, 700); }
+function sfxCheat() {
+  sound(820, 0.07, 'square', 420, 0.11);
+  setTimeout(() => sound(460, 0.10, 'square', 960, 0.10), 65);
+}
+function sfxDie() {
+  noise(0.20, 0.26, 1100);
+  sound(310, 0.14, 'sawtooth', 220, 0.14);
+  setTimeout(() => sound(210, 0.22, 'sawtooth', 95, 0.15), 110);
+}
+function sfxSlash() {
+  sound(1550, 0.09, 'sawtooth', 220, 0.18);
+  noise(0.14, 0.24, 3400);
+}
+function sfxBoom() {
+  sound(160, 0.14, 'sawtooth', 420, 0.15);
+  setTimeout(() => { noise(0.42, 0.30, 620); sound(95, 0.34, 'sawtooth', 32, 0.22); }, 110);
+}
+function sfxChomp() {
+  noise(0.12, 0.28, 2200);
+  sound(220, 0.08, 'sawtooth', 70, 0.22);
+  setTimeout(() => { noise(0.14, 0.26, 1600); sound(180, 0.10, 'sawtooth', 55, 0.20); }, 120);
+}
+function sfxRoar() {
+  sound(150, 0.38, 'sawtooth', 72, 0.22);
+  sound(210, 0.32, 'square', 95, 0.12);
+  noise(0.35, 0.22, 650);
+}
+function sfxPunch() {
+  noise(0.08, 0.28, 900);
+  sound(190, 0.08, 'sawtooth', 58, 0.22);
+}
+function sfxSlam() {
+  noise(0.30, 0.34, 480);
+  sound(125, 0.28, 'sawtooth', 34, 0.26);
+}
+function sfxBell() {
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => {
+      sound(1480, 0.24, 'triangle', 1465, 0.18);
+      sound(2220, 0.16, 'sine', 2200, 0.10);
+    }, i * 140);
+  }
+}
+function sfxWinLevel() {
+  sound(523, 0.09, 'triangle', 523, 0.13);
+  setTimeout(() => sound(659, 0.09, 'triangle', 659, 0.13), 85);
+  setTimeout(() => sound(784, 0.16, 'triangle', 880, 0.14), 170);
+}
+function sfxFakeWin() {
+  sound(660, 0.08, 'triangle', 880, 0.12);
+  setTimeout(() => sound(130, 0.26, 'sawtooth', 95, 0.15), 140);
+}
+
+// =============================================================================
+// LEVEL CONSTRUCTION, BLOOD GORE & WWE MONKEY MODEL
+// =============================================================================
+function showTaunt(text, dur = 2.1) {
+  $('taunt').textContent = text;
+  $('taunt').classList.add('show');
+  tauntTimer = dur;
+}
+
+function showWweCallout(text, dur = 0.42) {
+  const el = $('wwe-callout');
+  el.textContent = text;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  wweCalloutTimer = dur;
+}
+
+function flashBlood(dur = 0.26) {
+  $('blood-flash').classList.add('show');
+  bloodFlashTimer = Math.max(bloodFlashTimer, dur);
+}
+
+function updateCheatUI() {
+  const banner = $('cheat-banner');
+  if (activeCheat) {
+    $('cheat-text').textContent = activeCheat;
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+}
+
+function addSplatStain(x, y, droplets = 5) {
+  if (!stainGroup) return;
+  for (let i = 0; i < droplets; i++) {
+    if (levelStains.length > 140) break;
+    const rad = i === 0 ? 0.24 + random() * 0.14 : 0.08 + random() * 0.13;
+    const col = i % 2 === 0 ? '#b80f24' : '#e01630';
+    const stain = new THREE.Mesh(
+      new THREE.CircleGeometry(rad, 9),
+      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.62, depthWrite: false })
+    );
+    const ox = i === 0 ? 0 : (random() - 0.5) * 1.15;
+    const oy = i === 0 ? 0 : (random() - 0.5) * 0.95;
+    stain.position.set(x + ox, y + oy, 0.57 + random() * 0.02);
+    stainGroup.add(stain);
+    levelStains.push(stain);
+  }
+}
+
+function spawnBurst(x, y, color = '#d6142c', count = 28) {
+  burstPoints.material.color.set(color);
+  let n = 0;
+  for (let i = 0; i < burstLife.length && n < count; i++) {
+    if (burstLife[i] <= 0) {
+      burstLife[i] = 0.42 + random() * 0.45;
+      burstPosArr[i * 3] = x + (random() - 0.5) * 0.25;
+      burstPosArr[i * 3 + 1] = y + (random() - 0.5) * 0.25;
+      burstPosArr[i * 3 + 2] = 0.28 + (random() - 0.5) * 0.3;
+      const ang = random() * Math.PI * 2;
+      const spd = 2.8 + random() * 8.8;
+      burstVel[i].set(Math.cos(ang) * spd, Math.sin(ang) * spd + 3.6, (random() - 0.5) * 3.2);
+      n++;
+    }
+  }
+}
+
+function buildDoorMesh(withLimbs = false) {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: mixC(PALETTE.muted, PALETTE.foreground, 0.3), roughness: 0.5 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: PALETTE.yellow, emissive: PALETTE.yellow, emissiveIntensity: _light ? 0.15 : 0.65, roughness: 0.3 });
+  if (!doorGlowMat) doorGlowMat = glowMat;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.65, 0.45), frameMat);
+  frame.position.set(0, 0.825, -0.1);
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.42, 0.48), glowMat);
+  inner.position.set(0, 0.72, -0.05);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), frameMat);
+  knob.position.set(0.24, 0.65, 0.24);
+  g.add(frame, inner, knob);
+
+  if (withLimbs) {
+    // Animated stubby legs & angry googly eyes for Doorwalker levels (13 & 17)!
+    const legMat = new THREE.MeshStandardMaterial({ color: PALETTE.orange, roughness: 0.4 });
+    doorLegs = new THREE.Group();
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.30, 0.22), legMat); legL.position.set(-0.24, 0.08, 0);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.30, 0.22), legMat); legR.position.set(0.24, 0.08, 0);
+    doorLegs.add(legL, legR);
+    doorLegs.userData = { legL, legR };
+    doorLegs.visible = false;
+    g.add(doorLegs);
+
+    doorEyes = new THREE.Group();
+    const ewMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const epMat = new THREE.MeshBasicMaterial({ color: '#111118' });
+    const browMat = new THREE.MeshBasicMaterial({ color: '#2b0d14' });
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), ewMat);
+      eye.position.set(side * 0.19, 1.12, 0.26); eye.scale.set(1, 1, 0.55);
+      const pup = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), epMat);
+      pup.position.set(0, 0, 0.08); eye.add(pup);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), browMat);
+      brow.position.set(side * 0.19, 1.27, 0.30); brow.rotation.z = -side * 0.28;
+      doorEyes.add(eye, brow);
+    }
+    doorEyes.visible = false;
+    g.add(doorEyes);
+  }
+  return g;
+}
+
+// BUFF 3D WWE GORILLA / MONKEY MODEL!!
+function buildMonkeyMesh() {
+  const g = new THREE.Group();
+  const furMat = new THREE.MeshStandardMaterial({ color: '#5c3317', roughness: 0.72 });
+  const tanMat = new THREE.MeshStandardMaterial({ color: '#d4a373', roughness: 0.65 });
+  const bandMat = new THREE.MeshStandardMaterial({ color: '#e6192e', emissive: '#990b1a', emissiveIntensity: 0.35, roughness: 0.4 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: '#ffd000', emissive: '#e09f00', emissiveIntensity: 0.4, metalness: 0.65, roughness: 0.25 });
+  const eyeRed = new THREE.MeshBasicMaterial({ color: '#ff2438' });
+
+  // Muscular Torso
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.88, 0.68), furMat);
+  torso.position.y = 0.86;
+  torso.castShadow = true;
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 0.72), tanMat);
+  chest.position.set(0, 0.90, 0.02);
+  g.add(torso, chest);
+
+  // Shiny Gold WWE Championship Belt!
+  const beltStrap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.20, 0.74), new THREE.MeshStandardMaterial({ color: '#1b1b22', roughness: 0.4 }));
+  beltStrap.position.y = 0.48;
+  const beltPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.78), beltMat);
+  beltPlate.position.set(0, 0.49, 0.02);
+  g.add(beltStrap, beltPlate);
+
+  // Head + Muzzle + Angry Eyes + Red Wrestling Headband!
+  const head = new THREE.Group();
+  head.position.set(0, 1.48, 0.04);
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.56, 0.58), furMat);
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.26), tanMat);
+  muzzle.position.set(0, -0.09, 0.28);
+  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.20, 0.12), tanMat); earL.position.set(-0.36, 0.02, 0);
+  const earR = earL.clone(); earR.position.x = 0.36;
+  const headband = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.13, 0.62), bandMat);
+  headband.position.y = 0.16;
+  const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.08), bandMat);
+  tail1.position.set(-0.44, 0.12, -0.14); tail1.rotation.z = -0.35;
+  // Furious eyes & eyebrows
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), eyeRed);
+    eye.position.set(s * 0.14, 0.05, 0.30);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: '#1a0c05' }));
+    brow.position.set(s * 0.14, 0.12, 0.32); brow.rotation.z = -s * 0.32;
+    head.add(eye, brow);
+  }
+  head.add(skull, muzzle, earL, earR, headband, tail1);
+  g.add(head);
+
+  // Huge Articulated Muscular Arms + Meaty Fists!
+  const makeArm = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.62, 1.18, 0.05);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.54, 0.32), furMat);
+    upper.position.y = -0.22;
+    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.36, 0.40), tanMat);
+    fist.position.set(0, -0.56, 0.06);
+    const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.11, 0.35), bandMat);
+    wrist.position.set(0, -0.38, 0.04);
+    pivot.add(upper, wrist, fist);
+    return pivot;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
+  g.add(armL, armR);
+
+  // Legs
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.34), furMat); legL.position.set(-0.24, 0.23, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.34), furMat); legR.position.set(0.24, 0.23, 0);
+  g.add(legL, legR);
+
+  g.userData = { armL, armR, legL, legR, head, torso };
+  return g;
+}
+
+// =============================================================================
+// BRUTAL CREATIVE 3D DEATH ANIMATIONS (Including Full WWE Monkey Beatdown!)
+// =============================================================================
+function clearDeathAnim() {
+  if (!deathGroup) return;
+  while (deathGroup.children.length) deathGroup.remove(deathGroup.children[0]);
+  deathAnim = null;
+  $('wwe-callout').classList.remove('show');
+}
+
+function startDeathAnimation(kind, x, y, opts = {}) {
+  clearDeathAnim();
+  const isDoorVictim = !!opts.isDoor;
+  const col = isDoorVictim ? PALETTE.yellow : PALETTE.accent;
+  const parts = [];
+
+  if (kind === 'wwe') {
+    // FULL 3-STAGE WWE MONKEY BEATDOWN CINEMA!!
+    const m = opts.monkey;
+    if (m && m.mesh) m.mesh.visible = false;
+    const wweMonkey = buildMonkeyMesh();
+    wweMonkey.position.set(x - 0.65, y - 0.35, 0.22);
+    deathGroup.add(wweMonkey);
+
+    const victim = new THREE.Mesh(
+      new THREE.BoxGeometry(HERO_W, HERO_H, 0.68),
+      new THREE.MeshStandardMaterial({ color: PALETTE.accent, roughness: 0.4 })
+    );
+    victim.position.set(x + 0.15, y, 0.20);
+    deathGroup.add(victim);
+
+    const shockRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.4, 0.10, 8, 24),
+      new THREE.MeshBasicMaterial({ color: '#ffe047', transparent: true, opacity: 0.95 })
+    );
+    shockRing.position.set(x + 0.15, y - 0.25, 0.35);
+    shockRing.rotation.x = Math.PI / 2.2;
+    shockRing.visible = false;
+    deathGroup.add(shockRing);
+
+    sfxPunch();
+    showWweCallout('POW!!', 0.30);
+    flashBlood(0.32);
+    spawnBurst(x + 0.15, y, '#d6142c', 22);
+    addSplatStain(x, y, 5);
+    deathAnim = { kind: 'wwe', t: 0, x, y, wweMonkey, victim, shockRing, punchStep: 0, suplexHit: false, elbowHit: false };
+    return;
+  }
+
+  if (kind === 'split') {
+    sfxSlash();
+    flashBlood(0.30);
+    const slash = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.10, 2.6),
+      new THREE.MeshBasicMaterial({ color: '#ff2a44', transparent: true, opacity: 1, side: THREE.DoubleSide })
+    );
+    slash.position.set(x, y, 0.62);
+    deathGroup.add(slash);
+
+    const halfGeo = new THREE.BoxGeometry(HERO_W * 0.48, HERO_H, 0.66);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.42 });
+    const goreMat = new THREE.MeshStandardMaterial({ color: '#b50c1f', emissive: '#6e0512', emissiveIntensity: 0.45 });
+    for (const side of [-1, 1]) {
+      const hg = new THREE.Group();
+      const box = new THREE.Mesh(halfGeo, [side < 0 ? goreMat : bodyMat, side > 0 ? goreMat : bodyMat, bodyMat, bodyMat, bodyMat, bodyMat]);
+      const eyeW = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      eyeW.position.set(0, 0.10, 0.34); eyeW.scale.set(1, 1, 0.5);
+      const eyeP = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: '#111' }));
+      eyeP.position.set(0, 0, 0.06); eyeW.add(eyeP);
+      hg.add(box, eyeW);
+      hg.position.set(x + side * HERO_W * 0.26, y, 0.15);
+      deathGroup.add(hg);
+      parts.push({ mesh: hg, vx: side * 3.4, vy: 5.0, rz: -side * 7.5 });
+    }
+    // Arterial blood cubes
+    const dropGeo = new THREE.BoxGeometry(0.13, 0.13, 0.13);
+    for (let i = 0; i < 20; i++) {
+      const dm = new THREE.Mesh(dropGeo, i % 2 === 0 ? bloodMat : darkBloodMat);
+      dm.position.set(x, y, 0.25);
+      deathGroup.add(dm);
+      const a = random() * Math.PI * 2;
+      const spd = 3.0 + random() * 7.0;
+      parts.push({ mesh: dm, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd + 4.5, rz: (random() - 0.5) * 14, isDrop: true });
+    }
+    deathAnim = { kind: 'split', t: 0, x, y, slash, parts };
+  } else if (kind === 'boom') {
+    sfxBoom();
+    flashBlood(0.38);
+    const balloon = new THREE.Mesh(
+      new THREE.BoxGeometry(HERO_W, HERO_H, 0.7),
+      new THREE.MeshStandardMaterial({ color: '#ff2438', emissive: '#ff4500', emissiveIntensity: 0.7 })
+    );
+    balloon.position.set(x, y, 0.15);
+    deathGroup.add(balloon);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 24), new THREE.MeshBasicMaterial({ color: '#ff5522', transparent: true, opacity: 0.95 }));
+    ring.position.set(x, y, 0.30); ring.visible = false;
+    deathGroup.add(ring);
+
+    const chunkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+    const mats = [bloodMat, darkBloodMat, new THREE.MeshStandardMaterial({ color: col }), new THREE.MeshStandardMaterial({ color: '#ff9e64', emissive: '#ff4500', emissiveIntensity: 0.5 })];
+    for (let i = 0; i < 30; i++) {
+      const m = new THREE.Mesh(chunkGeo, mats[i % mats.length]);
+      m.position.set(x, y, 0.2); m.visible = false;
+      deathGroup.add(m);
+      const a = random() * Math.PI * 2;
+      const spd = 4.5 + random() * 9.5;
+      parts.push({ mesh: m, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd + 4.2, vz: (random() - 0.5) * 5, rx: (random() - 0.5) * 15, ry: (random() - 0.5) * 15 });
+    }
+    deathAnim = { kind: 'boom', t: 0, x, y, balloon, ring, parts, popped: false };
+  } else if (kind === 'pancake') {
+    sfxSlam();
+    flashBlood(0.34);
+    const pan = new THREE.Mesh(new THREE.BoxGeometry(HERO_W, HERO_H, 0.68), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 }));
+    pan.position.set(x, y - 0.22, 0.15);
+    deathGroup.add(pan);
+    const dropGeo = new THREE.BoxGeometry(0.14, 0.10, 0.14);
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(dropGeo, i % 2 === 0 ? bloodMat : darkBloodMat);
+      m.position.set(x, y - 0.25, 0.25);
+      deathGroup.add(m);
+      const side = i % 2 === 0 ? 1 : -1;
+      parts.push({ mesh: m, vx: side * (5.5 + random() * 6.5), vy: 1.5 + random() * 3.8, rz: (random() - 0.5) * 12 });
+    }
+    deathAnim = { kind: 'pancake', t: 0, x, y, pan, parts };
+  } else if (kind === 'door_chomp') {
+    sfxChomp();
+    flashBlood(0.38);
+    // Giant chomping white fangs snapping shut inside the Mimic Door!
+    const jawTop = new THREE.Group();
+    const jawBot = new THREE.Group();
+    const toothGeo = new THREE.ConeGeometry(0.13, 0.42, 4);
+    const toothMat = new THREE.MeshStandardMaterial({ color: '#fff8ee', roughness: 0.25 });
+    for (let i = -2; i <= 2; i++) {
+      const t1 = new THREE.Mesh(toothGeo, toothMat); t1.rotation.z = Math.PI; t1.position.set(i * 0.20, 0, 0); jawTop.add(t1);
+      const t2 = new THREE.Mesh(toothGeo, toothMat); t2.position.set(i * 0.20, 0, 0); jawBot.add(t2);
+    }
+    jawTop.position.set(x, y + 0.58, 0.45);
+    jawBot.position.set(x, y - 0.42, 0.45);
+    deathGroup.add(jawTop, jawBot);
+    const dropGeo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
+    for (let i = 0; i < 26; i++) {
+      const m = new THREE.Mesh(dropGeo, i % 2 === 0 ? bloodMat : darkBloodMat);
+      m.position.set(x, y, 0.35);
+      deathGroup.add(m);
+      const a = random() * Math.PI * 2;
+      const spd = 3.5 + random() * 8.0;
+      parts.push({ mesh: m, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd + 3.8, rz: (random() - 0.5) * 15 });
+    }
+    deathAnim = { kind: 'door_chomp', t: 0, x, y, jawTop, jawBot, parts };
+  } else if (kind === 'zap') {
+    sfxDie();
+    flashBlood(0.28);
+    const skel = new THREE.Group();
+    const boneMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.34), boneMat); skull.position.y = 0.20;
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), boneMat); spine.position.y = -0.08;
+    skel.add(skull, spine);
+    for (const ry of [0.02, -0.10, -0.22]) { const rib = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.12), boneMat); rib.position.y = ry; skel.add(rib); }
+    skel.position.set(x, y, 0.25);
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(HERO_W, HERO_H, 0.68), new THREE.MeshBasicMaterial({ color: '#ff3b5c', transparent: true, opacity: 0.6 }));
+    shell.position.set(x, y, 0.15);
+    deathGroup.add(shell, skel);
+    deathAnim = { kind: 'zap', t: 0, x, y, shell, skel };
+  } else {
+    // Launch to orbit!
+    sfxDie();
+    flashBlood(0.26);
+    const rocket = new THREE.Mesh(new THREE.BoxGeometry(HERO_W, HERO_H, 0.68), new THREE.MeshStandardMaterial({ color: col, emissive: '#d6142c', emissiveIntensity: 0.4 }));
+    rocket.position.set(x, y, 0.15);
+    deathGroup.add(rocket);
+    const star = new THREE.Group();
+    const sm = new THREE.MeshBasicMaterial({ color: '#ffe047' });
+    star.add(new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.05), sm), new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.05), sm));
+    star.visible = false;
+    deathGroup.add(star);
+    deathAnim = { kind: 'launch', t: 0, x, y, rocket, star, dirX: x < 0 ? 1 : -1 };
+  }
+}
+
+function updateDeathAnimation(dt) {
+  if (!deathAnim) return;
+  deathAnim.t += dt;
+  const t = deathAnim.t;
+
+  if (deathAnim.kind === 'wwe') {
+    const m = deathAnim.wweMonkey;
+    const v = deathAnim.victim;
+    const { armL, armR, head } = m.userData;
+
+    if (t < 0.62) {
+      // STAGE 1: RAPID FIST HAYMAKER BARRAGE!!
+      const beat = Math.floor(t / 0.12);
+      const phase = (t % 0.12) / 0.12;
+      armL.rotation.x = beat % 2 === 0 ? -1.8 * Math.sin(phase * Math.PI) : -0.3;
+      armR.rotation.x = beat % 2 === 1 ? -1.8 * Math.sin(phase * Math.PI) : -0.3;
+      armL.rotation.z = -0.35; armR.rotation.z = 0.35;
+      m.position.set(deathAnim.x - 0.62 + Math.sin(t * 48) * 0.06, deathAnim.y - 0.35, 0.25);
+      v.position.set(deathAnim.x + 0.18 + Math.sin(t * 60) * 0.12, deathAnim.y + Math.abs(Math.sin(t * 30)) * 0.14, 0.22);
+      v.rotation.z = Math.sin(t * 50) * 0.42;
+      if (beat > deathAnim.punchStep) {
+        deathAnim.punchStep = beat;
+        sfxPunch();
+        shake = 0.24;
+        flashBlood(0.20);
+        spawnBurst(deathAnim.x + 0.18, deathAnim.y + 0.1, '#d6142c', 18);
+        addSplatStain(deathAnim.x + 0.2, deathAnim.y, 3);
+        const words = ['POW!!', 'WHAM!!', 'CRACK!!', 'SMASH!!', 'BRUTAL!!'];
+        showWweCallout(words[beat % words.length], 0.22);
+      }
+    } else if (t < 1.18) {
+      // STAGE 2: OVERHEAD SUPLEX / RKO BODY SLAM!!
+      const p = (t - 0.62) / 0.56;
+      if (p < 0.55) {
+        const up = p / 0.55;
+        armL.rotation.x = -2.8; armR.rotation.x = -2.8;
+        m.position.set(deathAnim.x - 0.2, deathAnim.y - 0.35 + Math.sin(up * Math.PI) * 1.4, 0.25);
+        m.rotation.z = -up * Math.PI * 1.15;
+        v.position.set(m.position.x + Math.sin(up * Math.PI) * 0.6, m.position.y + 1.4 - up * 0.5, 0.22);
+        v.rotation.z = -up * Math.PI * 2.2;
+        if (!deathAnim.suplexStarted) {
+          deathAnim.suplexStarted = true;
+          showWweCallout('SUPLEX CITY!!', 0.45);
+          sound(260, 0.28, 'sine', 680, 0.16);
+        }
+      } else {
+        m.rotation.z = 0;
+        m.position.set(deathAnim.x - 0.3, deathAnim.y - 0.35, 0.25);
+        v.position.set(deathAnim.x + 0.25, deathAnim.y - 0.24, 0.22);
+        v.scale.set(1.55, 0.42, 1.3);
+        v.rotation.z = 0;
+        if (!deathAnim.suplexHit) {
+          deathAnim.suplexHit = true;
+          sfxSlam();
+          shake = 0.52;
+          flashBlood(0.38);
+          spawnBurst(deathAnim.x + 0.25, deathAnim.y - 0.1, '#d6142c', 36);
+          addSplatStain(deathAnim.x + 0.25, deathAnim.y - 0.2, 8);
+          deathAnim.shockRing.visible = true;
+        }
+        const sp = (p - 0.55) / 0.45;
+        deathAnim.shockRing.scale.set(1 + sp * 7, 1 + sp * 7, 1);
+        deathAnim.shockRing.material.opacity = Math.max(0, 1 - sp);
+      }
+    } else {
+      // STAGE 3: TOP-ROPE ATOMIC ELBOW DROP -> K.O.!!
+      const p = Math.min(1, (t - 1.18) / 0.55);
+      if (p < 0.58) {
+        const arc = Math.sin((p / 0.58) * Math.PI);
+        m.position.set(deathAnim.x + 0.22, deathAnim.y - 0.2 + arc * 4.2, 0.30);
+        m.rotation.z = Math.PI / 2.2;
+        armL.rotation.x = -1.2; armR.rotation.x = -2.2;
+        if (!deathAnim.elbowCalled) {
+          deathAnim.elbowCalled = true;
+          showWweCallout('ELBOW DROP!!', 0.38);
+          sound(420, 0.26, 'triangle', 120, 0.16);
+        }
+      } else {
+        m.position.set(deathAnim.x + 0.22, deathAnim.y - 0.22, 0.30);
+        m.rotation.z = 0;
+        armL.rotation.x = -2.6; armR.rotation.x = -2.6; // Victory flex!
+        head.rotation.y = Math.sin(t * 20) * 0.25;
+        v.scale.set(2.35, 0.08, 1.7);
+        v.position.set(deathAnim.x + 0.25, deathAnim.y - 0.34, 0.18);
+        if (!deathAnim.elbowHit) {
+          deathAnim.elbowHit = true;
+          sfxSlam();
+          sfxBell();
+          shake = 0.65;
+          flashBlood(0.45);
+          spawnBurst(deathAnim.x + 0.25, deathAnim.y - 0.15, '#c80e24', 44);
+          addSplatStain(deathAnim.x + 0.25, deathAnim.y - 0.25, 12);
+          showWweCallout('K.O.!! 🛎️', 0.65);
+          deathAnim.shockRing.visible = true;
+        }
+        const sp = (p - 0.58) / 0.42;
+        deathAnim.shockRing.scale.set(1 + sp * 10, 1 + sp * 10, 1);
+        deathAnim.shockRing.material.opacity = Math.max(0, 1 - sp);
+      }
+    }
+    return;
+  }
+
+  if (deathAnim.kind === 'split') {
+    if (t < 0.10) {
+      deathAnim.slash.scale.set(1 + t * 14, 1, 1);
+    } else {
+      deathAnim.slash.material.opacity = Math.max(0, 1 - (t - 0.10) * 5.5);
+      for (const p of deathAnim.parts) {
+        p.vy -= 24 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.rotation.z += p.rz * dt;
+        if (p.mesh.position.y < deathAnim.y - 0.35 && p.vy < 0) {
+          p.vy = -p.vy * 0.35; p.vx *= 0.65; p.rz *= 0.5;
+        }
+      }
+    }
+  } else if (deathAnim.kind === 'boom') {
+    if (t < 0.12) {
+      const s = 1 + (t / 0.12) * 0.9;
+      deathAnim.balloon.scale.set(s, s, s);
+      deathAnim.balloon.position.x = deathAnim.x + (random() - 0.5) * 0.14;
+    } else {
+      if (!deathAnim.popped) {
+        deathAnim.popped = true;
+        deathAnim.balloon.visible = false;
+        deathAnim.ring.visible = true;
+        for (const p of deathAnim.parts) p.mesh.visible = true;
+        shake = 0.48;
+      }
+      const pt = t - 0.12;
+      deathAnim.ring.scale.set(1 + pt * 12, 1 + pt * 12, 1);
+      deathAnim.ring.material.opacity = Math.max(0, 1 - pt * 2.8);
+      for (const p of deathAnim.parts) {
+        p.vy -= 22 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.x += p.rx * dt;
+        p.mesh.rotation.y += p.ry * dt;
+      }
+    }
+  } else if (deathAnim.kind === 'pancake') {
+    const wob = Math.sin(t * 28) * Math.exp(-t * 5) * 0.3;
+    deathAnim.pan.scale.set(2.35 + wob, 0.08, 1.6);
+    for (const p of deathAnim.parts) {
+      p.vy -= 18 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.rotation.z += p.rz * dt;
+    }
+  } else if (deathAnim.kind === 'door_chomp') {
+    const snap = Math.abs(Math.sin(t * 16));
+    deathAnim.jawTop.position.y = deathAnim.y + 0.14 + snap * 0.34;
+    deathAnim.jawBot.position.y = deathAnim.y - 0.14 - snap * 0.24;
+    for (const p of deathAnim.parts) {
+      p.vy -= 22 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.rotation.z += p.rz * dt;
+    }
+  } else if (deathAnim.kind === 'zap') {
+    const fl = Math.floor(t * 30) % 2 === 0;
+    deathAnim.shell.visible = fl;
+    deathAnim.skel.visible = !fl;
+    const jx = (random() - 0.5) * 0.20, jy = (random() - 0.5) * 0.20;
+    deathAnim.shell.position.set(deathAnim.x + jx, deathAnim.y + jy, 0.15);
+    deathAnim.skel.position.set(deathAnim.x + jx, deathAnim.y + jy, 0.25);
+  } else if (deathAnim.kind === 'launch') {
+    if (t < 0.42) {
+      const p = t / 0.42;
+      deathAnim.rocket.position.set(deathAnim.x + deathAnim.dirX * p * 11, deathAnim.y + p * 8.5, -p * 24);
+      deathAnim.rocket.rotation.z += 24 * dt;
+      const sc = Math.max(0.06, 1 - p * 0.92);
+      deathAnim.rocket.scale.set(sc, sc, sc);
+    } else {
+      deathAnim.rocket.visible = false;
+      deathAnim.star.visible = true;
+      deathAnim.star.position.set(deathAnim.x + deathAnim.dirX * 4.0, Math.min(4.0, deathAnim.y + 3.2), 0.5);
+      const st = Math.min(1, (t - 0.42) / 0.30);
+      const sc = Math.sin(st * Math.PI) * 1.25;
+      deathAnim.star.scale.set(sc, sc, 1);
+    }
+  }
+}
+
+function addCorpsePlatform(x, y) {
+  if (!stainGroup) return;
+  if (corpseBlocks.length >= 4) {
+    const old = corpseBlocks.shift();
+    stainGroup.remove(old.mesh);
+  }
+  const cw = 1.15, ch = 0.88;
+  // Snap cleanly on top of spikes so next life can jump safely on it!
+  let sy = y;
+  for (const s of activeSpikes) {
+    if (x + cw > s.sx && x < s.sx + s.w && Math.abs(y - (s.curY + s.h)) < 1.1) {
+      sy = Math.max(sy, s.curY + s.h - 0.05);
+    }
+  }
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, 0.85), corpseMat);
+  const bloodTop = new THREE.Mesh(new THREE.BoxGeometry(cw + 0.04, 0.14, 0.88), bloodMat);
+  bloodTop.position.y = ch / 2 - 0.05;
+  const rip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.10), new THREE.MeshBasicMaterial({ color: '#1b1b24' }));
+  rip.position.set(0, 0, 0.44);
+  g.add(body, bloodTop, rip);
+  g.position.set(x + cw / 2, sy + ch / 2, 0);
+  stainGroup.add(g);
+  corpseBlocks.push({ bx: x, by: sy, w: cw, h: ch, solid: true, mesh: g });
+}
+
+function loadLevel(idx, keepStains = false) {
+  currentLevel = idx;
+  const def = LEVELS[idx];
+  if (levelGroup) scene.remove(levelGroup);
+  levelGroup = new THREE.Group();
+  scene.add(levelGroup);
+
+  if (!keepStains) {
+    if (stainGroup) scene.remove(stainGroup);
+    stainGroup = new THREE.Group();
+    scene.add(stainGroup);
+    levelStains = [];
+    corpseBlocks = [];
+  }
+
+  clearDeathAnim();
+  activeBlocks = [];
+  activeSpikes = [];
+  activeZones = [];
+  activeProps = [];
+  activeMonkeys = [];
+  activeCheat = null;
+  camTilt = 0;
+  fakeWinTimer = 0;
+  clearPause = 0;
+  $('fake-win').classList.remove('show', 'crash');
+  $('lights-out').classList.remove('show');
+  $('blood-flash').classList.remove('show');
+  $('wwe-callout').classList.remove('show');
+  updateCheatUI();
+
+  // Build blocks (including 3D Sign Trap blocks!)
+  for (const b of def.blocks) {
+    let mat;
+    if (b.signText) {
+      const signFront = new THREE.MeshStandardMaterial({ map: makeSignTexture(b.signText, false), roughness: 0.35 });
+      const signSide = new THREE.MeshStandardMaterial({ color: PALETTE.yellow, roughness: 0.45 });
+      mat = [signSide, signSide, signSide, signSide, signFront, signSide];
+    } else {
+      mat = b.invisible ? hiddenBonkMat
+        : b.ghost ? ghostMat
+        : (b.trap === 'crumble' || b.trap === 'crumbleUp') ? crumbleMat
+        : b.trap === 'crusher' ? crusherMat
+        : b.trap === 'chaseWall' ? chaseWallMat
+        : blockMat;
+    }
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, 1.1), mat);
+    mesh.position.set(b.x + b.w / 2, b.y + b.h / 2, 0);
+    mesh.castShadow = !b.invisible;
+    mesh.receiveShadow = true;
+    if (b.invisible) mesh.visible = false;
+    levelGroup.add(mesh);
+
+    // Add danger spikes on the front face of a chasing wall!
+    if (b.trap === 'chaseWall') {
+      const coneGeo = new THREE.ConeGeometry(0.26, 0.55, 4);
+      for (let sy = -b.h / 2 + 0.5; sy < b.h / 2 - 0.3; sy += 0.85) {
+        const sp = new THREE.Mesh(coneGeo, spikeMat);
+        sp.rotation.z = -Math.PI / 2;
+        sp.position.set(b.w / 2 + 0.26, sy, 0);
+        mesh.add(sp);
+      }
+    }
+
+    activeBlocks.push({
+      ...b,
+      bx: b.x, by: b.y,         // current bottom-left corner
+      ox: b.x, oy: b.y,         // original
+      triggered: false,
+      revealed: !b.invisible,
+      trolled: false,
+      timer: 0,
+      phase: 0,
+      solid: !b.ghost,
+      mesh,
+    });
+  }
+
+  // Build spikes
+  const coneGeo = new THREE.ConeGeometry(0.27, 0.68, 4);
+  for (const s of def.spikes) {
+    const g = new THREE.Group();
+    const count = s.count || 1;
+    const spacing = 0.62;
+    for (let i = 0; i < count; i++) {
+      const c = new THREE.Mesh(coneGeo, spikeMat);
+      if (s.dir === 'down') { c.rotation.z = Math.PI; c.position.set(i * spacing + 0.31, -0.34, 0); }
+      else if (s.dir === 'left') { c.rotation.z = Math.PI / 2; c.position.set(-0.34, 0.31, 0); }
+      else { c.position.set(i * spacing + 0.31, 0.34, 0); }
+      c.castShadow = true;
+      g.add(c);
+    }
+    const hideOff = s.hidden ? (s.dir === 'down' ? 0.72 : -0.72) : 0;
+    g.position.set(s.x, s.y + hideOff, 0);
+    if (s.projectile) g.visible = false;
+    levelGroup.add(g);
+
+    activeSpikes.push({
+      ...s,
+      sx: s.x, sy: s.y,
+      curY: s.y + hideOff,
+      w: s.dir === 'left' ? 0.62 : count * spacing,
+      h: s.dir === 'left' ? 0.56 : 0.64,
+      triggered: !s.hidden && !s.projectile && !s.trap,
+      active: !s.hidden && !s.projectile,
+      mesh: g,
+    });
+  }
+
+  // Build cheat trigger zones (subtle glowing floor indicator strips!)
+  for (const z of def.zones) {
+    activeZones.push({ ...z, triggered: false });
+  }
+
+  // Build troll props (fake checkpoints & fake doors!)
+  for (const p of def.props) {
+    if (p.type === 'fakeCheckpoint') {
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 8), blockMat);
+      pole.position.y = 0.7;
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.08), fakeFlagMat);
+      flag.position.set(0.32, 1.15, 0);
+      g.add(pole, flag);
+      g.position.set(p.x, p.y, 0);
+      levelGroup.add(g);
+      activeProps.push({ ...p, triggered: false, mesh: g });
+    } else if (p.type === 'fakeDoor' || p.type === 'mimicDoor') {
+      const fd = buildDoorMesh(false);
+      fd.position.set(p.x, p.y, 0);
+      levelGroup.add(fd);
+      activeProps.push({ ...p, triggered: false, mesh: fd });
+    } else if (p.type === 'bouncePad') {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.9), bounceMat);
+      base.position.y = 0.11;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.95), fakeFlagMat);
+      top.position.y = 0.28;
+      g.add(base, top);
+      g.position.set(p.x, p.y, 0);
+      levelGroup.add(g);
+      activeProps.push({ ...p, triggered: false, cool: 0, mesh: g });
+    }
+  }
+
+  // Build WWE Rage Monkeys (scripted + RANDOM AMBUSH on ANY level at a random moment!)
+  const WWE_NAMES = ['KONGO BONGOS', 'MACHO CHIMP', 'JOHN BANANA', 'THE ROCK APE', 'UNDERTAKER KONG', 'STONE COLD SIMIAN'];
+  const monkeyDefs = [...(def.monkeys || [])];
+  if (!def.controlDoor && monkeyDefs.length === 0 && random() < 0.42) {
+    // Surprise random-moment WWE Monkey ambush!
+    const fromRight = random() < 0.30;
+    const spawnX = fromRight ? 9.1 : -9.4;
+    const delay = 1.4 + random() * 4.2;
+    const name = WWE_NAMES[Math.floor(random() * WWE_NAMES.length)];
+    monkeyDefs.push({ x: spawnX, y: 2.9, trigDelay: delay, speed: 4.5 + random() * 0.9, name, surprise: true });
+  }
+  for (const m of monkeyDefs) {
+    const mesh = buildMonkeyMesh();
+    mesh.position.set(m.x, m.y, 0.15);
+    mesh.visible = false;
+    levelGroup.add(mesh);
+    activeMonkeys.push({
+      ...m,
+      mx: m.x, my: m.y, vx: 0, vy: 0, onGround: false,
+      spawned: false, stunTimer: 0, elapsed: 0, facing: m.x < 0 ? 1 : -1,
+      mesh,
+    });
+  }
+
+  // Place exit door
+  const [dx, dy, dOpts] = def.door;
+  doorState = { x: dx, y: dy, vx: 0, vy: 0, onGround: false, coyote: 0, jumpBuf: 0, facing: -1, targetX: dx, targetY: dy, runaway: dOpts?.runaway || null, moved: false };
+  doorGroup.position.set(dx, dy, 0);
+  doorGroup.visible = true;
+  if (doorLegs) doorLegs.visible = !!(def.controlDoor || def.mirrorDoor);
+  if (doorEyes) doorEyes.visible = !!(def.controlDoor || def.mirrorDoor);
+
+  // Reset hero
+  hero.x = def.spawn[0]; hero.y = def.spawn[1];
+  hero.vx = 0; hero.vy = 0;
+  hero.onGround = false; hero.coyote = 0; hero.jumpBuf = 0;
+  hero.facing = 1; hero.alive = true; hero.deadTimer = 0;
+  hero.scaleX = 1; hero.scaleY = 1; hero.gravSign = 1;
+  heroMesh.visible = true;
+  drawHeroFace('normal', 1);
+
+  $('lvl-num').textContent = `LVL ${idx + 1}/${LEVELS.length}`;
+  $('lvl-name').textContent = def.name;
+}
+
+function refreshLevelGrid() {
+  const grid = $('lvl-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (let i = 0; i < LEVELS.length; i++) {
+    const unlocked = i <= maxUnlockedLevel;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lvl-btn' + (i >= 12 ? ' brutal' : '') + (i === selectedStartLevel ? ' active' : '') + (unlocked ? '' : ' locked');
+    btn.textContent = unlocked ? String(i + 1) : '·';
+    btn.title = unlocked ? `Level ${i + 1}: ${LEVELS[i].name}` : `Locked (reach Level ${i + 1} first)`;
+    if (unlocked) {
+      btn.addEventListener('click', () => {
+        selectedStartLevel = i;
+        refreshLevelGrid();
+        $('play-btn').textContent = `PLAY LVL ${i + 1} (SPACE)`;
+        sound(540, 0.05, 'triangle', 680, 0.08);
+        if (state === 'title') loadLevel(i, false);
+      });
+    }
+    grid.appendChild(btn);
+  }
+  const unlockBtn = $('unlock-btn');
+  if (unlockBtn) unlockBtn.hidden = maxUnlockedLevel >= LEVELS.length - 1;
+}
+
+function saveProgress() {
+  if (FIXED_SEED) return;
+  if (currentLevel > maxUnlockedLevel) maxUnlockedLevel = currentLevel;
+  selectedStartLevel = currentLevel;
+  hasSavedRun = currentLevel > 0 || maxUnlockedLevel > 0;
+  saved.set('state', { level: currentLevel, maxLevel: maxUnlockedLevel, deaths: score });
+  refreshLevelGrid();
+  $('play-btn').textContent = `CONTINUE LVL ${currentLevel + 1} (SPACE)`;
+  $('fresh-btn').hidden = false;
+}
+
+function killHero(reason = 'spike', opts = {}) {
+  if (!hero.alive || clearPause > 0) return;
+  const def = LEVELS[currentLevel];
+  hero.alive = false;
+  score += 1;
+
+  const isDoorVictim = !!opts.isDoor || !!def.controlDoor;
+  const vx = isDoorVictim ? doorState.x : hero.x + HERO_W / 2;
+  const vy = isDoorVictim ? doorState.y + 0.72 : hero.y + HERO_H / 2;
+
+  let animKind = 'split';
+  if (reason === 'wwe') animKind = 'wwe';
+  else if (reason === 'mimic') animKind = 'door_chomp';
+  else if (reason === 'crusher' || reason === 'wall') animKind = 'pancake';
+  else if (reason === 'laser' || reason === 'fake') animKind = 'boom';
+  else if (reason === 'pit') animKind = 'launch';
+  else {
+    const brutalPool = ['split', 'boom', 'zap', 'launch'];
+    animKind = brutalPool[deathCycle++ % brutalPool.length];
+  }
+
+  hero.deadTimer = animKind === 'wwe' ? 1.95 : 0.82;
+  shake = animKind === 'wwe' ? 0.45 : 0.38;
+
+  if (isDoorVictim) doorGroup.visible = false;
+  else heroMesh.visible = false;
+
+  if (def.corpsePlatforms && !isDoorVictim && reason !== 'pit') {
+    addCorpsePlatform(hero.x - 0.2, hero.y);
+  }
+
+  drawHeroFace('dead', hero.facing);
+  spawnBurst(vx, vy, '#d6142c', 36);
+  addSplatStain(vx, vy, 7);
+  startDeathAnimation(animKind, vx, vy, { ...opts, isDoor: isDoorVictim });
+  showTaunt(pickTaunt(reason), animKind === 'wwe' ? 2.4 : 2.0);
+  saveProgress();
+}
+
+// =============================================================================
+// PHYSICS, COLLISIONS & TRAP TRIGGERS
+// =============================================================================
+function overlapAABB(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function getAllSolidBlocks() {
+  return corpseBlocks.length ? [...activeBlocks, ...corpseBlocks] : activeBlocks;
+}
+
+function updateMonkeys(dt) {
+  const def = LEVELS[currentLevel];
+  const hx = hero.x + HERO_W / 2;
+  const hy = hero.y + HERO_H / 2;
+  const solids = getAllSolidBlocks();
+  const MW = 0.92, MH = 1.55;
+
+  for (const m of activeMonkeys) {
+    if (!m.spawned) {
+      m.elapsed = (m.elapsed || 0) + dt;
+      const ready = m.trigDelay != null ? (m.elapsed >= m.trigDelay) : (hx >= m.trigX);
+      if (ready) {
+        m.spawned = true;
+        // If surprise ambush, spawn safely off-side (~5.5 tiles away) so player has a fair reaction window!
+        if (m.surprise) {
+          m.mx = hx > 0 ? Math.max(-9.4, hx - 6.2) : Math.min(9.0, hx + 6.2);
+          m.my = 3.0;
+        }
+        m.mesh.visible = true;
+        m.vy = -2;
+        sfxRoar();
+        shake = 0.34;
+        showWweCallout(m.surprise ? `AMBUSH: ${m.name}!!` : `${m.name || 'KONGO'}!!`, 0.95);
+        showTaunt(m.surprise ? `RANDOM AMBUSH!! ${m.name} DROPPED IN!!` : `OH NO! ${m.name || 'KONGO BONGOS'} ENTERED THE RING!!`, 2.2);
+      } else continue;
+    }
+
+    // Shy Weeping-Angel Monkey (Level 15): freezes whenever Hero stares at it!
+    let frozen = false;
+    if (m.shy) {
+      const lookingAtMonkey = ((m.mx + MW / 2) - hx) * hero.facing > 0;
+      if (lookingAtMonkey) m.stunTimer = 0.52;
+      if (m.stunTimer > 0) {
+        m.stunTimer -= dt;
+        frozen = true;
+      }
+    }
+
+    const dir = frozen ? 0 : (hx > m.mx + MW / 2 ? 1 : -1);
+    if (dir !== 0) m.facing = dir;
+    m.vx = THREE.MathUtils.damp(m.vx, dir * m.speed, 10, dt);
+
+    // Smart Gorilla auto-jump over pits and walls!
+    if (m.onGround && !frozen && dir !== 0) {
+      const aheadX = m.mx + (dir > 0 ? MW + 0.35 : -0.35);
+      const wallHit = solids.some(b => b.solid && !b.invisible && overlapAABB(aheadX - 0.15, m.my + 0.15, 0.3, 0.8, b.bx, b.by, b.w, b.h));
+      const hasFloorAhead = solids.some(b => b.solid && !b.invisible && overlapAABB(aheadX - 0.15, m.my - 0.6, 0.3, 0.65, b.bx, b.by, b.w, b.h));
+      if (wallHit || !hasFloorAhead) {
+        m.vy = 12.6;
+        m.onGround = false;
+        sound(140, 0.12, 'sawtooth', 260, 0.10);
+      }
+    }
+
+    // Gravity & collision
+    m.vy = Math.max(-22, m.vy - GRAV * dt);
+    m.mx += m.vx * dt;
+    for (const b of solids) {
+      if (!b.solid || b.invisible) continue;
+      if (overlapAABB(m.mx, m.my, MW, MH, b.bx, b.by, b.w, b.h)) {
+        if (m.vx > 0) m.mx = b.bx - MW;
+        else if (m.vx < 0) m.mx = b.bx + b.w;
+        m.vx = 0;
+      }
+    }
+    const wasOnGround = m.onGround;
+    m.onGround = false;
+    m.my += m.vy * dt;
+    for (const b of solids) {
+      if (!b.solid || b.invisible) continue;
+      if (overlapAABB(m.mx, m.my, MW, MH, b.bx, b.by, b.w, b.h)) {
+        if (m.vy < 0) {
+          m.my = b.by + b.h;
+          if (!wasOnGround && m.vy < -6) { shake = Math.max(shake, 0.18); noise(0.08, 0.16, 420); }
+          m.vy = 0;
+          m.onGround = true;
+        } else if (m.vy > 0) {
+          m.my = b.by - MH;
+          m.vy = 0;
+        }
+      }
+    }
+
+    // Respawn monkey on ledge if it falls in a pit
+    if (m.my < -7.5) { m.mx = m.x; m.my = 2.8; m.vy = 0; }
+
+    // Animate Gorilla!
+    m.mesh.position.set(m.mx + MW / 2, m.my, 0.18);
+    m.mesh.scale.x = m.facing;
+    const { armL, armR, legL, legR } = m.mesh.userData;
+    const t = performance.now() * 0.014;
+    if (frozen) {
+      // Innocent WWE double-bicep flex pose!
+      armL.rotation.x = -2.4; armR.rotation.x = -2.4;
+      legL.position.y = 0.23; legR.position.y = 0.23;
+    } else {
+      armL.rotation.x = Math.sin(t) * 1.15 - 0.5;
+      armR.rotation.x = -Math.sin(t) * 1.15 - 0.5;
+      legL.position.y = 0.23 + Math.max(0, Math.sin(t)) * 0.14;
+      legR.position.y = 0.23 + Math.max(0, -Math.sin(t)) * 0.14;
+    }
+
+    // Catch Hero -> TRIGGER WWE BEATDOWN CINEMA!!
+    if (hero.alive && !def.controlDoor && overlapAABB(hero.x + 0.08, hero.y + 0.08, HERO_W - 0.16, HERO_H - 0.16, m.mx + 0.05, m.my + 0.05, MW - 0.1, MH - 0.15)) {
+      killHero('wwe', { monkey: m });
+      return;
+    }
+  }
+}
+
+function updateTraps(dt) {
+  const def = LEVELS[currentLevel];
+  const actorX = def.controlDoor ? doorState.x : hero.x + HERO_W / 2;
+  const actorY = def.controlDoor ? doorState.y + 0.72 : hero.y + HERO_H / 2;
+  const boxX = def.controlDoor ? doorState.x - 0.42 : hero.x;
+  const boxY = def.controlDoor ? doorState.y : hero.y;
+  const boxW = def.controlDoor ? 0.84 : HERO_W;
+  const boxH = def.controlDoor ? 1.42 : HERO_H;
+  const trigHit = (tObj) => tObj.trigLeft ? actorX <= tObj.trigX : actorX >= tObj.trigX;
+
+  // Blocks traps
+  for (const b of activeBlocks) {
+    if (b.trap === 'dropPit') {
+      if (!b.triggered && trigHit(b)) { b.triggered = true; sfxTrap(); }
+      if (b.triggered) {
+        const targetY = b.oy + b.dy;
+        const step = b.speed * dt;
+        if (b.dy < 0) b.by = Math.max(targetY, b.by - step);
+        else b.by = Math.min(targetY, b.by + step);
+        if (Math.abs(b.by - targetY) < 0.05) b.solid = false;
+      }
+    } else if (b.trap === 'slideBounce') {
+      if (!b.triggered && trigHit(b)) { b.triggered = true; b.phase = 1; sfxTrap(); }
+      if (b.phase === 1) {
+        b.bx += b.speed * dt;
+        if (b.bx >= b.ox + b.dx) { b.bx = b.ox + b.dx; b.phase = 2; }
+      } else if (b.phase === 2) {
+        b.bx -= b.speed * 0.45 * dt;
+        if (b.bx <= b.ox) { b.bx = b.ox; b.phase = 3; }
+      }
+    } else if (b.trap === 'slideRight') {
+      if (!b.triggered && trigHit(b)) { b.triggered = true; sfxTrap(); }
+      if (b.triggered && b.bx < b.ox + b.dx) {
+        const moveDx = Math.min(b.ox + b.dx - b.bx, b.speed * dt);
+        b.bx += moveDx;
+        // Carry hero if standing on the sign!
+        if (hero.onGround && overlapAABB(hero.x, hero.y - 0.08, HERO_W, 0.14, b.bx - moveDx, b.by + b.h - 0.08, b.w, 0.18)) {
+          hero.x += moveDx;
+        }
+      }
+    } else if (b.trap === 'crumble' || b.trap === 'crumbleUp') {
+      if (b.triggered) {
+        if (b.trollText && !b.trolled) {
+          b.trolled = true;
+          if (Array.isArray(b.mesh.material) && b.mesh.material[4]) {
+            b.mesh.material[4].map = makeSignTexture(b.trollText, true);
+            b.mesh.material[4].needsUpdate = true;
+          }
+          showTaunt('SYKE!! NEVER TRUST SIGNS!', 1.6);
+        }
+        b.timer += dt;
+        if (b.timer > b.delay) {
+          b.by += (b.trap === 'crumbleUp' ? 18 : -18) * dt;
+          if (b.timer > b.delay + 0.14) b.solid = false;
+        }
+      }
+    } else if (b.trap === 'crusher') {
+      if (!b.triggered && trigHit(b)) { b.triggered = true; b.phase = 1; sfxTrap(); }
+      if (b.phase === 1) {
+        b.by -= b.speed * dt;
+        if (b.by <= b.dropY) { b.by = b.dropY; b.phase = 2; b.timer = 0.48; shake = 0.22; noise(0.12, 0.2, 500); }
+        if (overlapAABB(boxX + 0.12, boxY + 0.12, boxW - 0.24, boxH - 0.24, b.bx, b.by, b.w, b.h)) {
+          killHero('crusher');
+        }
+      } else if (b.phase === 2) {
+        b.timer -= dt;
+        if (b.timer <= 0) b.phase = 3;
+      } else if (b.phase === 3) {
+        b.by = Math.min(b.oy, b.by + b.speed * 0.28 * dt);
+      }
+    } else if (b.trap === 'chaseWall') {
+      if (b.bx < b.maxX) {
+        b.bx += b.speed * dt;
+        if (overlapAABB(boxX + 0.10, boxY + 0.10, boxW - 0.20, boxH - 0.20, b.bx, b.by, b.w + 0.28, b.h)) {
+          killHero('wall');
+        }
+      }
+    }
+    const shakeOff = ((b.trap === 'crumble' || b.trap === 'crumbleUp') && b.triggered && b.timer <= b.delay) ? (random() - 0.5) * 0.12 : 0;
+    b.mesh.position.set(b.bx + b.w / 2 + shakeOff, b.by + b.h / 2, 0);
+  }
+
+  // Spikes traps
+  for (const s of activeSpikes) {
+    if (s.hidden && !s.triggered && trigHit(s)) {
+      s.triggered = true; s.active = true; sfxTrap();
+    }
+    if (s.hidden && s.triggered) {
+      s.curY = THREE.MathUtils.damp(s.curY, s.sy, 20, dt);
+      s.mesh.position.y = s.curY;
+    }
+    if (s.trap === 'scoot') {
+      if (!s.triggered && trigHit(s)) { s.triggered = true; sfxTrap(); }
+      if (s.triggered && s.sx < s.x + s.dx) {
+        s.sx = Math.min(s.x + s.dx, s.sx + s.speed * dt);
+        s.mesh.position.x = s.sx;
+      }
+    }
+    if (s.projectile) {
+      if (!s.triggered && trigHit(s)) {
+        s.triggered = true; s.active = true; s.mesh.visible = true; s.dirSign = -1;
+        sfxTrap(); showTaunt(s.boomerang ? 'BOOMERANG SPIKE!' : 'INCOMING!!', 1.1);
+      }
+      if (s.active) {
+        s.sx += (s.dirSign || -1) * s.speed * dt;
+        s.mesh.position.x = s.sx;
+        if (s.boomerang && s.dirSign < 0 && s.sx < -4.2) {
+          s.dirSign = 1;
+          s.mesh.rotation.y = Math.PI;
+          sfxTrap();
+        }
+        if (s.sx < -12 || s.sx > 12) { s.active = false; s.mesh.visible = false; }
+      }
+    }
+    if (s.active && hero.alive) {
+      const syBox = s.dir === 'down' ? s.curY - s.h + 0.15 : s.curY + 0.08;
+      const sxBox = s.dir === 'left' ? s.sx - s.w + 0.12 : s.sx + 0.15;
+      const swBox = Math.max(0.18, s.w - 0.30);
+      const shBox = Math.max(0.18, s.h - 0.24);
+      if (overlapAABB(boxX + 0.11, boxY + 0.11, boxW - 0.22, boxH - 0.22, sxBox, syBox, swBox, shBox)) {
+        if (s.ghostSpike) {
+          s.active = false;
+          s.mesh.visible = false;
+          sfxCheat();
+          spawnBurst(s.sx + s.w / 2, s.curY + 0.3, PALETTE.yellow, 18);
+          showTaunt('BOO! FAKE SPIKES LOL', 1.6);
+        } else {
+          killHero(s.taunt || 'spike');
+          return;
+        }
+      }
+      // On Mirror Pain (Level 17), Door can ALSO die to spikes!
+      if (def.mirrorDoor && overlapAABB(doorState.x - 0.35, doorState.y + 0.1, 0.70, 1.25, sxBox, syBox, swBox, shBox)) {
+        killHero('mirror', { isDoor: true });
+        return;
+      }
+    }
+  }
+
+  // Runaway door cheat (non-controlled doors only)!
+  if (!def.controlDoor && !def.mirrorDoor) {
+    if (doorState.runaway && !doorState.moved && actorX >= doorState.runaway.trigX) {
+      doorState.moved = true;
+      doorState.targetX = doorState.runaway.toX;
+      doorState.targetY = doorState.runaway.toY;
+      sfxCheat();
+      showTaunt(pickTaunt('door'), 1.8);
+    }
+    doorState.x = THREE.MathUtils.damp(doorState.x, doorState.targetX, 12, dt);
+    doorState.y = THREE.MathUtils.damp(doorState.y, doorState.targetY, 12, dt);
+    doorGroup.position.set(doorState.x, doorState.y, 0);
+  }
+
+  // Troll props (Fake Checkpoint, Fake Door, Chomping Mimic Door & Bounce Pad)
+  for (const p of activeProps) {
+    if (p.type === 'bouncePad') {
+      if (p.cool > 0) p.cool -= dt;
+      if (p.cool <= 0 && overlapAABB(hero.x, hero.y, HERO_W, HERO_H, p.x - 0.6, p.y, 1.2, 0.45)) {
+        hero.vy = 16.5 * hero.gravSign;
+        hero.onGround = false;
+        hero.scaleX = 0.72; hero.scaleY = 1.35;
+        p.cool = 0.25;
+        sfxTrap();
+        spawnBurst(p.x, p.y + 0.25, PALETTE.green, 16);
+        showTaunt('BOING!!', 0.9);
+      }
+      continue;
+    }
+    if (p.triggered) continue;
+    if (p.type === 'fakeCheckpoint' && Math.hypot(actorX - p.x, actorY - (p.y + 0.6)) < 0.85) {
+      p.triggered = true;
+      p.mesh.visible = false;
+      sfxFakeWin();
+      killHero('fake');
+    } else if (p.type === 'fakeDoor' && Math.hypot(actorX - p.x, actorY - (p.y + 0.7)) < 0.95) {
+      p.triggered = true;
+      p.mesh.visible = false;
+      sfxFakeWin();
+      showTaunt('FAKE DOOR LOL! LOOK UP!', 2.0);
+    } else if (p.type === 'mimicDoor' && Math.hypot(actorX - p.x, actorY - (p.y + 0.72)) < 0.84) {
+      p.triggered = true;
+      killHero('mimic');
+      return;
+    }
+  }
+
+  // Update WWE Rage Monkeys!
+  if (activeMonkeys.length && hero.alive) updateMonkeys(dt);
+
+  // Cheat zones!
+  let curCheatLabel = null;
+  let wantGrav = null;
+  let lightsOff = false;
+  for (const z of activeZones) {
+    const inside = overlapAABB(boxX, boxY, boxW, boxH, z.x, z.y, z.w, z.h);
+    if (inside) {
+      curCheatLabel = z.label;
+      if (!z.triggered) {
+        z.triggered = true;
+        sfxCheat();
+        if (z.cheat === 'tiltFakeWin') {
+          fakeWinTimer = 0.62;
+          $('fake-win-text').textContent = 'YOU WIN!! ...JK';
+          $('fake-win').classList.remove('crash');
+          $('fake-win').classList.add('show');
+          sfxFakeWin();
+        } else if (z.cheat === 'tinyJumpCrash') {
+          fakeWinTimer = 0.65;
+          $('fake-win-text').textContent = 'ERROR: JUMP.DLL MISSING';
+          $('fake-win').classList.add('show', 'crash');
+          sfxFakeWin();
+        }
+      }
+      if (z.cheat === 'gravity') wantGrav = -1;
+      if (z.cheat === 'tiltFakeWin') camTilt = THREE.MathUtils.damp(camTilt, 0.16, 6, dt);
+      if (z.cheat === 'lightsOut') lightsOff = true;
+    }
+  }
+  const hasFlipZone = activeZones.some(z => z.cheat === 'flipOnJump');
+  if (!hasFlipZone) hero.gravSign = wantGrav ?? 1;
+  $('lights-out').classList.toggle('show', lightsOff && state === 'playing');
+  if (curCheatLabel !== activeCheat) {
+    activeCheat = curCheatLabel;
+    updateCheatUI();
+  }
+  if (fakeWinTimer > 0) {
+    fakeWinTimer -= dt;
+    if (fakeWinTimer <= 0) $('fake-win').classList.remove('show', 'crash');
+  }
+}
+
+function stepDoorPhysics(dt, move, jumpPressed, jumpHeld) {
+  const solids = getAllSolidBlocks();
+  const DW = 0.84, DH = 1.42;
+  const accel = doorState.onGround ? 56 : 44;
+  if (move !== 0) {
+    doorState.vx = THREE.MathUtils.clamp(doorState.vx + move * accel * dt, -RUN_SPD, RUN_SPD);
+    doorState.facing = move;
+  } else {
+    const drag = doorState.onGround ? 46 : 16;
+    if (Math.abs(doorState.vx) <= drag * dt) doorState.vx = 0;
+    else doorState.vx -= Math.sign(doorState.vx) * drag * dt;
+  }
+
+  if (doorState.onGround) doorState.coyote = 0.13;
+  else doorState.coyote = Math.max(0, doorState.coyote - dt);
+  if (jumpPressed) doorState.jumpBuf = 0.14;
+  else doorState.jumpBuf = Math.max(0, doorState.jumpBuf - dt);
+
+  if (doorState.jumpBuf > 0 && doorState.coyote > 0) {
+    doorState.vy = JUMP_V;
+    doorState.onGround = false;
+    doorState.coyote = 0;
+    doorState.jumpBuf = 0;
+    sfxJump();
+  }
+  if (!jumpHeld && doorState.vy > 4.5) doorState.vy *= Math.pow(0.48, dt * 14);
+  doorState.vy = THREE.MathUtils.clamp(doorState.vy - GRAV * dt, -22, 22);
+
+  // Move X (doorState.x is center X; left edge = doorState.x - DW/2)
+  doorState.x += doorState.vx * dt;
+  for (const b of solids) {
+    if (!b.solid || b.invisible) continue;
+    if (overlapAABB(doorState.x - DW / 2, doorState.y, DW, DH, b.bx, b.by, b.w, b.h)) {
+      if (doorState.vx > 0) doorState.x = b.bx - DW / 2;
+      else if (doorState.vx < 0) doorState.x = b.bx + b.w + DW / 2;
+      doorState.vx = 0;
+    }
+  }
+  // Move Y + invisible bonk!
+  doorState.onGround = false;
+  doorState.y += doorState.vy * dt;
+  for (const b of solids) {
+    if (!b.solid) continue;
+    if (b.invisible && !b.revealed) {
+      if (doorState.vy > 0 && overlapAABB(doorState.x - DW / 2, doorState.y, DW, DH, b.bx, b.by, b.w, b.h)) {
+        b.revealed = true; b.mesh.visible = true;
+        doorState.y = b.by - DH; doorState.vy = -3.5;
+        shake = 0.22; sfxBonk();
+        spawnBurst(b.bx + b.w / 2, b.by, PALETTE.yellow, 16);
+        showTaunt(pickTaunt('bonk'), 1.8);
+      }
+      continue;
+    }
+    if (overlapAABB(doorState.x - DW / 2, doorState.y, DW, DH, b.bx, b.by, b.w, b.h)) {
+      if (doorState.vy < 0) {
+        doorState.y = b.by + b.h; doorState.vy = 0; doorState.onGround = true;
+      } else if (doorState.vy > 0) {
+        doorState.y = b.by - DH; doorState.vy = 0;
+      }
+    }
+  }
+  doorGroup.position.set(doorState.x, doorState.y, 0);
+  if (doorLegs && doorLegs.visible) {
+    const sw = Math.sin(performance.now() * 0.018) * 0.14 * Math.min(1, Math.abs(doorState.vx) / 3);
+    doorLegs.userData.legL.position.y = 0.08 + Math.max(0, sw);
+    doorLegs.userData.legR.position.y = 0.08 + Math.max(0, -sw);
+  }
+  if (doorState.y < -6.4) {
+    killHero('pit', { isDoor: true });
+  }
+}
+
+function updateHero(dt) {
+  const def = LEVELS[currentLevel];
+  const reversed = activeCheat && (activeCheat.includes('SWAP') || activeCheat.includes('REVERSED'));
+  const turbo = activeCheat && activeCheat.includes('TURBO');
+  const icy = activeCheat && activeCheat.includes('ICE');
+  const tinyJump = activeCheat && activeCheat.includes('TINY JUMP');
+  const flipOnJump = activeZones.some(z => z.cheat === 'flipOnJump');
+
+  let move = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
+  if (reversed) move = -move;
+  const jumpPressed = wasPressed('action') || wasPressed('up');
+  const jumpHeld = isHeld('action') || isHeld('up');
+
+  // LEVEL 13: YOU CONTROL THE DOOR!!
+  if (def.controlDoor) {
+    stepDoorPhysics(dt, move, jumpPressed, jumpHeld);
+    if (!hero.alive) return;
+    // Shivering Hero stands idle on left!
+    drawHeroFace('panic', 1);
+    if (Math.hypot((hero.x + HERO_W / 2) - doorState.x, (hero.y + HERO_H / 2) - (doorState.y + 0.72)) < 0.86) {
+      sfxWinLevel();
+      spawnBurst(hero.x + HERO_W / 2, hero.y + 0.4, PALETTE.yellow, 32);
+      clearPause = 0.55;
+      doorGroup.visible = false;
+      showTaunt(`LEVEL ${currentLevel + 1} CLEARED! (DOOR DELIVERED!)`, 1.4);
+    }
+    return;
+  }
+
+  // LEVEL 17: MIRROR DOOR MOVES OPPOSITE YOU!
+  if (def.mirrorDoor) {
+    stepDoorPhysics(dt, -move, jumpPressed, jumpHeld);
+    if (!hero.alive) return;
+  }
+
+  const maxSpd = turbo ? RUN_SPD * 1.32 : RUN_SPD;
+  const accel = icy ? 18 : (hero.onGround ? 56 : 44);
+  if (move !== 0) {
+    hero.vx = THREE.MathUtils.clamp(hero.vx + move * accel * dt, -maxSpd, maxSpd);
+    if (move !== hero.facing) { hero.facing = move; drawHeroFace('normal', hero.facing); }
+  } else {
+    const drag = icy ? 3.5 : (hero.onGround ? 46 : 16);
+    if (Math.abs(hero.vx) <= drag * dt) hero.vx = 0;
+    else hero.vx -= Math.sign(hero.vx) * drag * dt;
+  }
+
+  if (hero.onGround) hero.coyote = 0.13;
+  else hero.coyote = Math.max(0, hero.coyote - dt);
+
+  if (jumpPressed) hero.jumpBuf = 0.14;
+  else hero.jumpBuf = Math.max(0, hero.jumpBuf - dt);
+
+  if (hero.jumpBuf > 0 && hero.coyote > 0) {
+    if (flipOnJump) {
+      hero.gravSign *= -1;
+      hero.vy = 2.4 * hero.gravSign;
+      hero.onGround = false;
+      hero.coyote = 0;
+      hero.jumpBuf = 0;
+      hero.scaleX = 0.80; hero.scaleY = 1.24;
+      sfxCheat();
+    } else {
+      const jv = tinyJump ? JUMP_V * 0.62 : JUMP_V;
+      hero.vy = jv * hero.gravSign;
+      hero.onGround = false;
+      hero.coyote = 0;
+      hero.jumpBuf = 0;
+      hero.scaleX = 0.78; hero.scaleY = 1.26;
+      sfxJump();
+    }
+  }
+  if (!flipOnJump && !jumpHeld && hero.vy * hero.gravSign > 4.5) {
+    hero.vy *= Math.pow(0.48, dt * 14);
+  }
+
+  // Gravity
+  hero.vy -= GRAV * hero.gravSign * dt;
+  hero.vy = THREE.MathUtils.clamp(hero.vy, -22, 22);
+
+  const solids = getAllSolidBlocks();
+
+  // Move X & resolve solid blocks
+  hero.x += hero.vx * dt;
+  for (const b of solids) {
+    if (!b.solid || b.invisible) continue;
+    if (overlapAABB(hero.x, hero.y, HERO_W, HERO_H, b.bx, b.by, b.w, b.h)) {
+      if (hero.vx > 0) hero.x = b.bx - HERO_W;
+      else if (hero.vx < 0) hero.x = b.bx + b.w;
+      hero.vx = 0;
+    }
+  }
+
+  // Move Y & resolve solid blocks + invisible bonk blocks!
+  const wasGrounded = hero.onGround;
+  hero.onGround = false;
+  hero.y += hero.vy * dt;
+  for (const b of solids) {
+    if (!b.solid) continue;
+    if (b.invisible && !b.revealed) {
+      if (hero.vy > 0 && overlapAABB(hero.x, hero.y, HERO_W, HERO_H, b.bx, b.by, b.w, b.h)) {
+        b.revealed = true;
+        b.mesh.visible = true;
+        hero.y = b.by - HERO_H;
+        hero.vy = -3.5;
+        shake = 0.22;
+        sfxBonk();
+        spawnBurst(b.bx + b.w / 2, b.by, PALETTE.yellow, 16);
+        showTaunt(pickTaunt('bonk'), 1.8);
+      }
+      continue;
+    }
+    if (overlapAABB(hero.x, hero.y, HERO_W, HERO_H, b.bx, b.by, b.w, b.h)) {
+      if (hero.vy < 0) {
+        hero.y = b.by + b.h;
+        hero.vy = 0;
+        if (hero.gravSign > 0) {
+          hero.onGround = true;
+          if (!wasGrounded) { hero.scaleX = 1.22; hero.scaleY = 0.80; }
+          if (b.trap === 'crumble' && !b.triggered) { b.triggered = true; sfxTrap(); }
+        }
+      } else if (hero.vy > 0) {
+        hero.y = b.by - HERO_H;
+        hero.vy = 0;
+        if (hero.gravSign < 0) {
+          hero.onGround = true;
+          if (!wasGrounded) { hero.scaleX = 1.22; hero.scaleY = 0.80; }
+          if (b.trap === 'crumbleUp' && !b.triggered) { b.triggered = true; sfxTrap(); }
+        }
+      }
+    }
+  }
+
+  // Pit / Void fall check
+  if (hero.y < -6.4 || hero.y > 6.6) {
+    killHero('pit');
+    return;
+  }
+
+  // Check reaching the Golden Exit Door!
+  if (Math.hypot((hero.x + HERO_W / 2) - doorState.x, (hero.y + HERO_H / 2) - (doorState.y + 0.72)) < 0.82) {
+    sfxWinLevel();
+    spawnBurst(doorState.x, doorState.y + 0.8, PALETTE.yellow, 32);
+    clearPause = 0.55;
+    heroMesh.visible = false;
+    showTaunt(currentLevel === LEVELS.length - 1 ? 'IMPOSSIBLE!! YOU BEAT ALL 22!!' : `LEVEL ${currentLevel + 1} CLEARED!`, 1.4);
+  }
+}
+
+function update(dt) {
+  if (wasPressed('retry') && clearPause <= 0) {
+    // On Level 21, pressing R cleanly resets corpse piles too!
+    loadLevel(currentLevel, !LEVELS[currentLevel].corpsePlatforms);
+    return;
+  }
+
+  if (clearPause > 0) {
+    clearPause -= dt;
+    if (clearPause <= 0) {
+      if (currentLevel + 1 < LEVELS.length) {
+        loadLevel(currentLevel + 1, false);
+        saveProgress();
+      } else {
+        if (!FIXED_SEED) {
+          maxUnlockedLevel = LEVELS.length - 1;
+          selectedStartLevel = 0;
+          saved.set('state', { level: 0, maxLevel: maxUnlockedLevel, deaths: 0 });
+          refreshLevelGrid();
+        }
+        const roast = score < 25 ? 'Speedrunner?!' : (score < 60 ? 'Surprisingly calm.' : (score < 110 ? 'Keyboard still intact?' : 'Pure stubbornness. Respect.'));
+        endRound(true, {
+          title: 'YOU SURVIVED!',
+          detail: `Cleared all ${LEVELS.length} trap maps in ${formatScore(score)} · ${roast}`,
+        });
+      }
+    }
+    return;
+  }
+
+  if (!hero.alive) {
+    updateDeathAnimation(dt);
+    hero.deadTimer -= dt;
+    if (hero.deadTimer <= 0) {
+      loadLevel(currentLevel, true);
+    }
+    return;
+  }
+
+  updateHero(dt);
+  if (hero.alive && clearPause <= 0) updateTraps(dt);
+}
+
+function draw(dt) {
+  if (state === 'paused') return;
+
+  if (tauntTimer > 0) {
+    tauntTimer -= dt;
+    if (tauntTimer <= 0) $('taunt').classList.remove('show');
+  }
+  if (bloodFlashTimer > 0) {
+    bloodFlashTimer -= dt;
+    if (bloodFlashTimer <= 0) $('blood-flash').classList.remove('show');
+  }
+  if (wweCalloutTimer > 0) {
+    wweCalloutTimer -= dt;
+    if (wweCalloutTimer <= 0) $('wwe-callout').classList.remove('show');
+  }
+
+  // Squash & stretch recovery on hero
+  hero.scaleX = THREE.MathUtils.damp(hero.scaleX, 1, 14, dt);
+  hero.scaleY = THREE.MathUtils.damp(hero.scaleY, 1, 14, dt);
+  heroMesh.position.set(hero.x + HERO_W / 2, hero.y + HERO_H / 2, 0.08);
+  heroMesh.scale.set(hero.scaleX, hero.scaleY * hero.gravSign, 1);
+  heroMesh.rotation.z = THREE.MathUtils.damp(heroMesh.rotation.z, -hero.vx * 0.025, 12, dt);
+
+  // Subtle door pulse
+  const t = performance.now() * 0.001;
+  if (doorGlowMat) doorGlowMat.emissiveIntensity = (_light ? 0.12 : 0.55) + Math.sin(t * 4.5) * 0.16;
+
+  // Ambient dust drift
+  for (let i = 0; i < dustPosArr.length; i += 3) {
+    dustPosArr[i + 1] += dt * 0.35;
+    if (dustPosArr[i + 1] > 5.5) dustPosArr[i + 1] = -5.5;
+  }
+  dustPoints.geometry.attributes.position.needsUpdate = true;
+
+  // Particle bursts
+  let dirty = false;
+  for (let i = 0; i < burstLife.length; i++) {
+    if (burstLife[i] > 0) {
+      burstLife[i] -= dt;
+      burstPosArr[i * 3] += burstVel[i].x * dt;
+      burstPosArr[i * 3 + 1] += burstVel[i].y * dt;
+      burstPosArr[i * 3 + 2] += burstVel[i].z * dt;
+      burstVel[i].y -= 20 * dt;
+      if (burstLife[i] <= 0) burstPosArr[i * 3 + 1] = -99;
+      dirty = true;
+    }
+  }
+  if (dirty) burstPoints.geometry.attributes.position.needsUpdate = true;
+
+  // Camera subtle follow + ragebait tilt cheat + Lights Out spotlight tracking!
+  const targetTilt = activeCheat && activeCheat.includes('TILT') ? 0.16 : 0;
+  camTilt = THREE.MathUtils.damp(camTilt, targetTilt, 6, dt);
+  camera.position.set(THREE.MathUtils.damp(camera.position.x, hero.x * 0.06, 5, dt), 0.15, baseCamZ);
+  camera.lookAt(camera.position.x * 0.5, 0.15, 0);
+  camera.rotation.z = camTilt;
+
+  if ($('lights-out').classList.contains('show')) {
+    const p = new THREE.Vector3(hero.x + HERO_W / 2, hero.y + HERO_H / 2, 0).project(camera);
+    $('lights-out').style.setProperty('--lx', `${(p.x * 0.5 + 0.5) * 100}%`);
+    $('lights-out').style.setProperty('--ly', `${(-p.y * 0.5 + 0.5) * 100}%`);
+  }
+}
+
+function build() {
+  // Subtle geometric backdrop wall so shadows & lighting pop cleanly in dark & light themes
+  const bgWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 22),
+    new THREE.MeshBasicMaterial({ color: PALETTE.background })
+  );
+  bgWall.position.set(0, 0, -2.5);
+  scene.add(bgWall);
+  const bgGrid = new THREE.GridHelper(32, 32, mixC(PALETTE.muted, PALETTE.background, 0.55), mixC(PALETTE.muted, PALETTE.background, 0.72));
+  bgGrid.rotation.x = Math.PI / 2;
+  bgGrid.position.set(0, 0, -1.6);
+  scene.add(bgGrid);
+
+  // Shared materials (all palette-derived!)
+  const tileBase = mixC(PALETTE.muted, PALETTE.foreground, _light ? 0.18 : 0.08);
+  const tileEdge = mixC(PALETTE.background, PALETTE.foreground, 0.25);
+  blockMat = new THREE.MeshStandardMaterial({ map: makeTileTexture(tileBase, tileEdge, true), roughness: 0.65 });
+  ghostMat = new THREE.MeshStandardMaterial({ map: makeTileTexture(tileBase, tileEdge, true), roughness: 0.65, transparent: true, opacity: 0.96 });
+  crumbleMat = new THREE.MeshStandardMaterial({ map: makeTileTexture(mixC(PALETTE.orange, PALETTE.muted, 0.45), tileEdge), roughness: 0.75 });
+  crusherMat = new THREE.MeshStandardMaterial({ map: makeTileTexture(mixC(PALETTE.red, PALETTE.muted, 0.55), tileEdge), roughness: 0.55 });
+  chaseWallMat = new THREE.MeshStandardMaterial({ color: mixC(PALETTE.red, PALETTE.background, 0.35), roughness: 0.5 });
+  hiddenBonkMat = new THREE.MeshStandardMaterial({ map: makeBonkTexture(), roughness: 0.45 });
+  spikeMat = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: _light ? 0.08 : 0.28, roughness: 0.35, metalness: 0.25 });
+  fakeFlagMat = new THREE.MeshStandardMaterial({ color: PALETTE.green, emissive: PALETTE.green, emissiveIntensity: _light ? 0.1 : 0.35, roughness: 0.4 });
+  bounceMat = new THREE.MeshStandardMaterial({ color: PALETTE.yellow, emissive: PALETTE.yellow, emissiveIntensity: _light ? 0.08 : 0.3, roughness: 0.4 });
+  bloodMat = new THREE.MeshStandardMaterial({ color: '#d6142c', emissive: '#6e0512', emissiveIntensity: 0.35, roughness: 0.25 });
+  darkBloodMat = new THREE.MeshStandardMaterial({ color: '#7a0715', roughness: 0.35 });
+  corpseMat = new THREE.MeshStandardMaterial({ color: mixC(PALETTE.muted, PALETTE.foreground, 0.32), roughness: 0.85 });
+
+  // Expressive Hero Mesh
+  const faceMat = new THREE.MeshStandardMaterial({ map: makeHeroFaceTexture(), roughness: 0.4 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: _light ? 0.06 : 0.22, roughness: 0.45 });
+  heroMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(HERO_W, HERO_H, 0.72),
+    [sideMat, sideMat, sideMat, sideMat, faceMat, sideMat]
+  );
+  heroMesh.castShadow = true;
+  scene.add(heroMesh);
+
+  // Exit Door (with limbs & eyes for Doorwalker levels!)
+  doorGroup = buildDoorMesh(true);
+  scene.add(doorGroup);
+
+  // Creative Death / WWE Cinema Group
+  deathGroup = new THREE.Group();
+  scene.add(deathGroup);
+
+  // Ambient dust particles
+  const DCOUNT = 45;
+  dustPosArr = new Float32Array(DCOUNT * 3);
+  for (let i = 0; i < DCOUNT; i++) {
+    dustPosArr[i * 3] = (random() - 0.5) * 22;
+    dustPosArr[i * 3 + 1] = (random() - 0.5) * 11;
+    dustPosArr[i * 3 + 2] = -0.8 - random() * 1.2;
+  }
+  const dGeo = new THREE.BufferGeometry();
+  dGeo.setAttribute('position', new THREE.BufferAttribute(dustPosArr, 3));
+  dustPoints = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: PALETTE.muted, size: 0.10, transparent: true, opacity: 0.5 }));
+  scene.add(dustPoints);
+
+  // Death / Clear Burst Particles
+  const BCOUNT = 128;
+  burstPosArr = new Float32Array(BCOUNT * 3);
+  for (let i = 0; i < BCOUNT; i++) { burstVel.push(new THREE.Vector3()); burstLife.push(0); burstPosArr[i * 3 + 1] = -99; }
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.BufferAttribute(burstPosArr, 3));
+  burstPoints = new THREE.Points(bGeo, new THREE.PointsMaterial({ color: PALETTE.red, size: 0.22, transparent: true, opacity: 0.9 }));
+  scene.add(burstPoints);
+
+  // Title Screen buttons & Level Keeping
+  $('play-btn').addEventListener('click', () => { if (state === 'title') startRound(); });
+  $('fresh-btn').addEventListener('click', () => {
+    selectedStartLevel = 0;
+    if (!FIXED_SEED) saved.set('state', { level: 0, maxLevel: maxUnlockedLevel, deaths: 0 });
+    hasSavedRun = false;
+    $('play-btn').textContent = 'PLAY (SPACE)';
+    refreshLevelGrid();
+    if (state === 'title') startRound();
+  });
+  $('unlock-btn').addEventListener('click', () => {
+    maxUnlockedLevel = LEVELS.length - 1;
+    if (!FIXED_SEED) saved.set('state', { level: selectedStartLevel, maxLevel: maxUnlockedLevel, deaths: score });
+    $('unlock-btn').hidden = true;
+    refreshLevelGrid();
+    sfxWinLevel();
+  });
+
+  // Load saved level & unlocked progress (skipped when FIXED_SEED is true!)
+  if (!FIXED_SEED) {
+    const st = saved.get('state', null);
+    if (st && typeof st.level === 'number') {
+      maxUnlockedLevel = Math.min(LEVELS.length - 1, Math.max(st.level, Number(st.maxLevel) || 0));
+      selectedStartLevel = Math.min(maxUnlockedLevel, Math.max(0, st.level));
+      if (selectedStartLevel > 0 || maxUnlockedLevel > 0) {
+        hasSavedRun = true;
+        $('play-btn').textContent = `CONTINUE LVL ${selectedStartLevel + 1} (SPACE)`;
+        $('fresh-btn').hidden = false;
+      }
+    }
+  }
+  refreshLevelGrid();
+
+  // Subtle dark-mode bloom so golden door & danger spikes gleam
+  if (!_light && THREE.EffectComposer) {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.28, 0.35, 0.85));
+    composer.addPass(new THREE.OutputPass());
+  }
+}
+
+function resized() {
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const halfH = 6.2;
+  const halfW = 11.2;
+  const distY = halfH / Math.tan(vFov / 2);
+  const distX = halfW / (Math.tan(vFov / 2) * camera.aspect);
+  baseCamZ = Math.max(distY, distX) + 1.0;
+  camera.position.set(0, 0.15, baseCamZ);
+  camera.lookAt(0, 0.15, 0);
+  if (composer) composer.setSize(innerWidth, innerHeight);
+}
+
+function reset() {
+  let startLvl = selectedStartLevel;
+  let startDeaths = 0;
+  if (!FIXED_SEED && hasSavedRun) {
+    const st = saved.get('state', null);
+    if (st && typeof st.level === 'number' && st.level === selectedStartLevel) {
+      startDeaths = Number(st.deaths) || 0;
+    }
+  }
+  if (FIXED_SEED) { startLvl = 0; startDeaths = 0; }
+  const paramLvl = launchParam('level');
+  if (paramLvl !== null) {
+    startLvl = Math.max(0, Math.min(LEVELS.length - 1, Number(paramLvl) - 1));
+    startDeaths = 0;
+  }
+  score = startDeaths;
+  $('taunt').classList.remove('show');
+  $('fake-win').classList.remove('show', 'crash');
+  $('lights-out').classList.remove('show');
+  $('blood-flash').classList.remove('show');
+  $('wwe-callout').classList.remove('show');
+  loadLevel(startLvl, false);
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
