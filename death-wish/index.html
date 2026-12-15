@@ -6,7 +6,7 @@
 <title>Death Wish</title>
 <meta name="description" content="A brutally simple ragebait trap platformer that cheats">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; user-select: none; -webkit-user-select: none; touch-action: none; }
   canvas { display: block; }
   #hud { position: fixed; inset: 14px 20px auto 20px; display: flex; justify-content: space-between; align-items: center; font-size: 17px; pointer-events: none; z-index: 5; gap: 14px; }
   .hud-pill { padding: 6px 14px; border-radius: 10px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); font-weight: 700; }
@@ -44,16 +44,46 @@
 
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 48%, transparent); z-index: 10; }
   .screen.show { display: grid; }
-  .screen > div { max-width: 620px; width: min(90vw, 620px); padding: 28px 40px; border-radius: 14px; background: color-mix(in srgb, var(--background) 92%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); }
-  .screen button, .screen [data-click] { pointer-events: auto; cursor: pointer; font-family: inherit; }
-  .screen h1 { margin: 0 0 12px; font-size: 60px; letter-spacing: 4px; color: var(--red); }
-  .screen p { margin: 8px 0; font-size: 17px; }
+  .screen > div { max-width: 620px; width: min(92vw, 620px); max-height: 92vh; overflow-y: auto; box-sizing: border-box; padding: 24px 34px; border-radius: 14px; background: color-mix(in srgb, var(--background) 92%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; cursor: pointer; font-family: inherit; touch-action: manipulation; }
+  .screen h1 { margin: 0 0 10px; font-size: clamp(34px, 8vw, 60px); letter-spacing: 4px; color: var(--red); }
+  .screen p { margin: 8px 0; font-size: clamp(14px, 3.2vw, 17px); }
   .key { color: var(--accent); font-weight: 700; }
   .dim { color: color-mix(in srgb, var(--foreground) 58%, var(--background)); }
-  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 17px; text-align: left; }
-  .btn-row { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
-  .ui-btn { padding: 9px 22px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--background) 75%, var(--muted)); color: var(--foreground); font-size: 15px; font-weight: 700; }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 16px; text-align: left; }
+  .btn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+  .ui-btn { padding: 9px 20px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--background) 75%, var(--muted)); color: var(--foreground); font-size: 15px; font-weight: 700; }
   .ui-btn.primary { background: var(--red); border-color: var(--red); color: var(--background); font-weight: 900; }
+
+  .ctrl-picker { margin: 12px auto 4px; padding: 10px 12px; border-radius: 11px; background: color-mix(in srgb, var(--background) 70%, var(--muted)); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .ctrl-label { display: block; font-size: 11px; font-weight: 900; letter-spacing: 2px; color: color-mix(in srgb, var(--foreground) 65%, var(--background)); margin-bottom: 8px; }
+  .ctrl-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ctrl-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 9px; border: 2px solid color-mix(in srgb, var(--foreground) 18%, transparent); background: color-mix(in srgb, var(--background) 82%, transparent); color: var(--foreground); font-size: 13px; font-weight: 800; letter-spacing: 0.8px; transition: all 0.12s; }
+  .ctrl-btn:hover { border-color: var(--yellow); }
+  .ctrl-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 26%, var(--background)); color: var(--foreground); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .ctrl-sub { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.4px; }
+  .ctrl-btn.active .ctrl-sub { color: var(--yellow); }
+
+  #touch-controls { position: fixed; inset: 0; pointer-events: none; z-index: 8; display: none; }
+  #touch-controls.show { display: block; }
+  #touch-top { position: fixed; top: 58px; right: 16px; display: flex; gap: 10px; pointer-events: auto; }
+  #touch-bottom { position: fixed; inset: auto 18px max(18px, env(safe-area-inset-bottom)) 18px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  #touch-dpad { display: flex; gap: 14px; pointer-events: auto; touch-action: none; padding: 6px; margin: -6px; }
+  .touch-btn { width: clamp(66px, 16vw, 86px); height: clamp(66px, 16vw, 86px); border-radius: 20px; border: 2px solid color-mix(in srgb, var(--foreground) 34%, transparent); background: color-mix(in srgb, var(--background) 68%, var(--muted)); color: var(--foreground); font-family: inherit; font-size: 28px; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(6px); box-shadow: 0 6px 20px rgba(0,0,0,0.38); transition: transform 0.06s, border-color 0.06s, background 0.06s; }
+  .touch-btn.touch-jump { width: clamp(78px, 19vw, 98px); height: clamp(78px, 19vw, 98px); border-radius: 999px; border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 28%, var(--background)); font-size: 24px; }
+  .touch-btn.touch-jump span { font-size: 11px; letter-spacing: 1.5px; font-weight: 900; }
+  .touch-mini { width: 44px; height: 44px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--foreground) 28%, transparent); background: color-mix(in srgb, var(--background) 74%, var(--muted)); color: var(--foreground); font-family: inherit; font-size: 18px; font-weight: 900; display: grid; place-items: center; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(6px); }
+  .touch-btn.pressed, .touch-mini.pressed { transform: scale(0.92); border-color: var(--yellow); background: color-mix(in srgb, var(--accent) 48%, var(--background)); color: var(--yellow); }
+  body.mobile-controls #taunt { bottom: 124px; font-size: 16px; }
+
+  @media (max-width: 640px) {
+    #hud { inset: 10px 12px auto 12px; font-size: 13px; gap: 8px; }
+    .hud-pill { padding: 5px 10px; }
+    #lvl-pill { font-size: 13px; gap: 6px; }
+    .screen > div { padding: 18px 16px; }
+    .lvl-grid { grid-template-columns: repeat(11, 1fr); gap: 3px; }
+    .lvl-btn { padding: 6px 0; font-size: 11px; }
+  }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -63,7 +93,7 @@
 <body>
 <div id="hud">
   <div class="hud-pill"><span id="score">0 deaths</span></div>
-  <div id="lvl-pill" class="hud-pill"><span id="lvl-num">LVL 1/12</span><span class="dim">·</span><span id="lvl-name">JUST WALK RIGHT</span></div>
+  <div id="lvl-pill" class="hud-pill"><span id="lvl-num">LVL 1/22</span><span class="dim">·</span><span id="lvl-name">JUST WALK RIGHT</span></div>
   <div class="hud-pill dim">BEST <span id="best">—</span></div>
 </div>
 
@@ -74,22 +104,57 @@
 <div id="taunt">Welcome to Death Wish.</div>
 <div id="fake-win"><div id="fake-win-text">YOU WIN!! ...JK</div></div>
 
+<div id="touch-controls" aria-label="Touch controls">
+  <div id="touch-top">
+    <button id="touch-retry" class="touch-mini" type="button" aria-label="Retry level">↻</button>
+    <button id="touch-pause" class="touch-mini" type="button" aria-label="Pause game">❚❚</button>
+  </div>
+  <div id="touch-bottom">
+    <div id="touch-dpad">
+      <button id="touch-left" class="touch-btn" type="button" aria-label="Move left">◀</button>
+      <button id="touch-right" class="touch-btn" type="button" aria-label="Move right">▶</button>
+    </div>
+    <button id="touch-jump" class="touch-btn touch-jump" type="button" aria-label="Jump">▲<span>JUMP</span></button>
+  </div>
+</div>
+
 <div id="title" class="screen show"><div>
   <h1>DEATH WISH</h1>
   <p>Reach the golden door across 22 brutal ragebait levels.<br>Trust nothing. Levels 13–22 bring Doorwalker traps, gore, and WWE Monkeys.</p>
+  <div class="ctrl-picker" role="group" aria-label="Control selection">
+    <span class="ctrl-label">CHOOSE CONTROLS</span>
+    <div class="ctrl-tabs">
+      <button class="ctrl-btn" data-ctrl="qwerty" type="button">QWERTY <span class="ctrl-sub">WASD / ←→</span></button>
+      <button class="ctrl-btn" data-ctrl="azerty" type="button">AZERTY <span class="ctrl-sub">ZQSD / ←→</span></button>
+      <button class="ctrl-btn" data-ctrl="mobile" type="button">MOBILE <span class="ctrl-sub">TOUCH PAD</span></button>
+    </div>
+  </div>
   <div id="lvl-grid" class="lvl-grid"></div>
   <div class="btn-row">
     <button id="play-btn" class="ui-btn primary" type="button">PLAY (SPACE)</button>
     <button id="fresh-btn" class="ui-btn" type="button" hidden>NEW RUN (LVL 1)</button>
     <button id="unlock-btn" class="ui-btn" type="button">UNLOCK ALL 22</button>
   </div>
-  <p style="margin-top:12px;"><span class="key">← →</span> / <span class="key">A D</span> Move · <span class="key">Space</span> / <span class="key">W</span> / <span class="key">↑</span> Jump · <span class="key">R</span> Retry Level</p>
+  <p id="title-controls-hint" style="margin-top:12px;"><span class="key">← →</span> / <span class="key">A D</span> Move · <span class="key">Space</span> / <span class="key">W</span> / <span class="key">↑</span> Jump · <span class="key">R</span> Retry Level</p>
   <p class="dim">? for controls · Esc to return to Game Vibes</p>
 </div></div>
 
 <div id="paused" class="screen"><div>
   <h1>PAUSED</h1>
-  <p>Press <span class="key">Esc</span> to resume</p>
+  <div class="ctrl-picker" role="group" aria-label="Switch controls">
+    <span class="ctrl-label">CONTROLS</span>
+    <div class="ctrl-tabs">
+      <button class="ctrl-btn" data-ctrl="qwerty" type="button">QWERTY <span class="ctrl-sub">WASD</span></button>
+      <button class="ctrl-btn" data-ctrl="azerty" type="button">AZERTY <span class="ctrl-sub">ZQSD</span></button>
+      <button class="ctrl-btn" data-ctrl="mobile" type="button">MOBILE <span class="ctrl-sub">TOUCH</span></button>
+    </div>
+  </div>
+  <div class="btn-row">
+    <button id="resume-btn" class="ui-btn primary" type="button">RESUME</button>
+    <button id="pause-retry-btn" class="ui-btn" type="button">RETRY LVL</button>
+    <button id="pause-leave-btn" class="ui-btn leave" type="button">GAME VIBES</button>
+  </div>
+  <p style="margin-top:12px;">Press <span class="key">Esc</span> to resume</p>
   <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
 </div></div>
 
@@ -97,19 +162,23 @@
   <h1 id="over-title">YOU SURVIVED!</h1>
   <p id="over-detail"></p>
   <p id="over-best" class="key"></p>
-  <p>Press <span class="key">Space</span> to suffer again</p>
+  <div class="btn-row">
+    <button id="over-play-btn" class="ui-btn primary" type="button">SUFFER AGAIN</button>
+  </div>
+  <p style="margin-top:10px;">Press <span class="key">Space</span> to suffer again</p>
 </div></div>
 
 <div id="help" class="screen"><div>
   <h1>CONTROLS</h1>
   <table>
-    <tr><td class="key">← → / A D</td><td>Run left / right (unless swapped!)</td></tr>
-    <tr><td class="key">Space / W / ↑</td><td>Jump (hold for higher jump)</td></tr>
+    <tr><td id="help-move-keys" class="key">← → / A D</td><td>Run left / right (unless swapped!)</td></tr>
+    <tr><td id="help-jump-keys" class="key">Space / W / ↑</td><td>Jump (hold for higher jump)</td></tr>
     <tr><td class="key">R</td><td>Instant retry current level</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause, resume, back to Game Vibes</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, switch controls</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
+  <div class="btn-row"><button id="help-close-btn" class="ui-btn" type="button">CLOSE</button></div>
   <p class="dim">Press any key to close</p>
 </div></div>
 
@@ -237,26 +306,103 @@ addEventListener('resize', () => {
   if (typeof resized === 'function') resized();
 });
 
-// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// Keys & Touch controls. Supports QWERTY (WASD), AZERTY (ZQSD), and Mobile (Touch Pad).
+// isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
 // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
-const ACTIONS = {
-  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  retry: ['KeyR'],
+const KEY_LAYOUTS = {
+  qwerty: {
+    left: ['ArrowLeft', 'Key:a', 'Touch:left'],
+    right: ['ArrowRight', 'Key:d', 'Touch:right'],
+    up: ['ArrowUp', 'Key:w', 'Touch:up'],
+    down: ['ArrowDown', 'Key:s', 'Touch:down'],
+    action: ['Space', 'Enter', 'Touch:action'],
+    pause: ['Escape', 'Key:p', 'Touch:pause'],
+    leave: ['Key:q', 'Touch:leave'],
+    mute: ['Key:m'],
+    help: ['Slash', 'Key:?'],
+    retry: ['Key:r', 'Touch:retry'],
+  },
+  azerty: {
+    left: ['ArrowLeft', 'Key:q', 'Touch:left'],
+    right: ['ArrowRight', 'Key:d', 'Touch:right'],
+    up: ['ArrowUp', 'Key:z', 'Touch:up'],
+    down: ['ArrowDown', 'Key:s', 'Touch:down'],
+    action: ['Space', 'Enter', 'Touch:action'],
+    pause: ['Escape', 'Key:p', 'Touch:pause'],
+    leave: ['Key:q', 'Key:a', 'Touch:leave'],
+    mute: ['Key:m'],
+    help: ['Slash', 'Key:?'],
+    retry: ['Key:r', 'Touch:retry'],
+  },
+  mobile: {
+    left: ['ArrowLeft', 'Key:a', 'Key:q', 'Touch:left'],
+    right: ['ArrowRight', 'Key:d', 'Touch:right'],
+    up: ['ArrowUp', 'Key:w', 'Key:z', 'Touch:up'],
+    down: ['ArrowDown', 'Key:s', 'Touch:down'],
+    action: ['Space', 'Enter', 'Touch:action'],
+    pause: ['Escape', 'Key:p', 'Touch:pause'],
+    leave: ['Key:q', 'Touch:leave'],
+    mute: ['Key:m'],
+    help: ['Slash', 'Key:?'],
+    retry: ['Key:r', 'Touch:retry'],
+  },
 };
+const ACTIONS = { ...KEY_LAYOUTS.qwerty };
+let controlMode = 'qwerty';
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+const _codeToTokens = new Map();
 let _inStep = false;
-const isHeld = action => ACTIONS[action].some(code => _held.has(code));
-const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+const isHeld = action => ACTIONS[action].some(tok => _held.has(tok));
+const wasPressed = action => ACTIONS[action].some(tok => (_inStep ? _stepPressed : _pressed).has(tok));
+
+function _keyTokens(event) {
+  const tokens = [];
+  if (event.code) tokens.push(event.code);
+  if (event.key && event.key.length === 1) tokens.push('Key:' + event.key.toLowerCase());
+  return tokens;
+}
+
+function setTouchAction(action, down) {
+  const tok = 'Touch:' + action;
+  if (down) {
+    if (!_held.has(tok)) { _pressed.add(tok); _stepPressed.add(tok); }
+    _held.add(tok);
+    _unlockSound();
+  } else {
+    _held.delete(tok);
+  }
+}
+
+let _clearTouchVisuals = () => {};
+let _syncTouchVisibility = () => {};
+function clearTouchInputs() {
+  for (const tok of [..._held]) {
+    if (tok.startsWith('Touch:')) _held.delete(tok);
+  }
+  _clearTouchVisuals();
+}
+
 addEventListener('keydown', event => {
-  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
-  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
-  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
-  _held.add(event.code);
+  const tokens = _keyTokens(event);
+  const allActionTokens = Object.values(ACTIONS).flat();
+  if (tokens.some(t => allActionTokens.includes(t))) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => tokens.some(t => ACTIONS[action].includes(t)));
+  if (!event.repeat || (KEY_REPEAT && moving)) {
+    for (const t of tokens) { _pressed.add(t); _stepPressed.add(t); }
+  }
+  for (const t of tokens) _held.add(t);
+  if (event.code) _codeToTokens.set(event.code, tokens);
   _unlockSound();
 });
-addEventListener('keyup', event => _held.delete(event.code));
-addEventListener('blur', () => _held.clear());
+addEventListener('keyup', event => {
+  const stored = event.code ? _codeToTokens.get(event.code) : null;
+  if (stored) {
+    for (const t of stored) _held.delete(t);
+    _codeToTokens.delete(event.code);
+  }
+  for (const t of _keyTokens(event)) _held.delete(t);
+});
+addEventListener('blur', () => { _held.clear(); _codeToTokens.clear(); clearTouchInputs(); });
 
 // The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
@@ -480,8 +626,8 @@ const LEVELS = [
       { x: -10, y: -5.5, w: 13.0, h: 3.0 },
       { x: 3.0, y: -5.5, w: 2.2, h: 3.0, trap: 'dropPit', trigX: 2.3, dy: -6.5, speed: 18, taunt: 'pit' },
       { x: 5.2, y: -5.5, w: 4.8, h: 3.0 },
-      // Easily reachable stepping stones (+1.9 and +1.8 vertical steps!)
-      { x: 1.9, y: -1.2, w: 2.8, h: 0.6 },
+      // Easily reachable stepping stones (+2.1 and +1.6 vertical steps, with gorilla clearance underneath!)
+      { x: 1.9, y: -0.9, w: 2.8, h: 0.5 },
       { x: 6.1, y: 0.6, w: 3.9, h: 0.6 },
       // Slower chasing spike wall (1.55 u/s) sliding cleanly between floor (-2.5) and ceiling (+4.5)!
       { x: -10.5, y: -2.48, w: 1.2, h: 6.96, trap: 'chaseWall', speed: 1.55, maxX: 0.2, taunt: 'wall' },
@@ -766,22 +912,22 @@ const LEVELS = [
   {
     name: 'TAG TEAM SMACKDOWN',
     spawn: [-8.2, -2.0],
-    door: [8.4, 0.9],
+    door: [8.4, 0.7],
     blocks: [
       { x: -10, y: -5.5, w: 20, h: 3.5 },
-      { x: 0.2, y: 0.2, w: 9.8, h: 0.7 },
+      { x: 1.8, y: 0.0, w: 8.2, h: 0.7 },
       { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
     ],
     spikes: [
-      { x: 5.0, y: 0.9, count: 2, dir: 'up', hidden: true, trigX: 3.8, taunt: 'spike' },
+      { x: 5.2, y: 0.7, count: 2, dir: 'up', hidden: true, trigX: 4.0, taunt: 'spike' },
     ],
     monkeys: [
-      { x: -9.5, y: 2.8, trigX: -5.5, speed: 4.8, name: 'KONGO BONGOS' },
-      { x: 9.1, y: 2.8, trigX: -0.6, speed: 5.0, name: 'MACHO CHIMP' },
+      { x: -9.5, y: 2.6, trigX: -5.5, speed: 4.8, name: 'KONGO BONGOS' },
+      { x: 8.8, y: 2.6, trigX: 0.4, speed: 5.0, name: 'MACHO CHIMP' },
     ],
     zones: [],
     props: [
-      { type: 'bouncePad', x: 1.6, y: -2.0 },
+      { type: 'bouncePad', x: -0.4, y: -2.0 },
       { type: 'mimicDoor', x: 8.4, y: -2.0 },
     ],
   },
@@ -815,7 +961,7 @@ const LEVELS = [
       { x: -2.0, y: -5.5, w: 5.8, h: 3.5 },
       { x: -0.6, y: 0.55, w: 1.0, h: 0.85, invisible: true, taunt: 'bonk' },
       { x: 4.0, y: -0.2, w: 6.0, h: 0.7 },
-      { x: 4.3, y: 1.4, w: 1.3, h: 0.5 },
+      { x: 4.3, y: 2.1, w: 1.4, h: 0.4 },
       { x: 7.5, y: 2.0, w: 2.5, h: 0.5 },
       { x: -11, y: -6, w: 1, h: 12 }, { x: 10, y: -6, w: 1, h: 12 }, { x: -10, y: 4.5, w: 20, h: 1.5 },
     ],
@@ -854,7 +1000,7 @@ let bloodMat, darkBloodMat, corpseMat;
 let currentLevel = 0;
 let maxUnlockedLevel = 0;       // Level keeping: tracks highest unlocked level!
 let selectedStartLevel = 0;
-let hero = { x: -8, y: -1, vx: 0, vy: 0, onGround: false, coyote: 0, jumpBuf: 0, facing: 1, alive: true, deadTimer: 0, scaleX: 1, scaleY: 1, gravSign: 1 };
+let hero = { x: -8, y: -1, vx: 0, vy: 0, onGround: false, coyote: 0, jumpBuf: 0, facing: 1, alive: true, deadTimer: 0, scaleX: 1, scaleY: 1, gravSign: 1, bounced: false };
 let activeBlocks = [], activeSpikes = [], activeZones = [], activeProps = [], activeMonkeys = [];
 let corpseBlocks = [];          // Level 21 persistent bloody corpse platforms
 let doorState = { x: 8, y: -2, vx: 0, vy: 0, onGround: false, coyote: 0, jumpBuf: 0, facing: -1, targetX: 8, targetY: -2, runaway: null, moved: false };
@@ -1240,8 +1386,8 @@ function startDeathAnimation(kind, x, y, opts = {}) {
     deathGroup.add(wweMonkey);
 
     const victim = new THREE.Mesh(
-      new THREE.BoxGeometry(HERO_W, HERO_H, 0.68),
-      new THREE.MeshStandardMaterial({ color: PALETTE.accent, roughness: 0.4 })
+      new THREE.BoxGeometry(isDoorVictim ? 0.84 : HERO_W, isDoorVictim ? 1.42 : HERO_H, 0.68),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })
     );
     victim.position.set(x + 0.15, y, 0.20);
     deathGroup.add(victim);
@@ -1751,16 +1897,18 @@ function loadLevel(idx, keepStains = false) {
     }
   }
 
-  // Build WWE Rage Monkeys (scripted + RANDOM AMBUSH on ANY level at a random moment!)
+  // Build WWE Rage Monkeys (scripted + 1/5 SURPRISE AMBUSH chance on every level from level 0!)
   const WWE_NAMES = ['KONGO BONGOS', 'MACHO CHIMP', 'JOHN BANANA', 'THE ROCK APE', 'UNDERTAKER KONG', 'STONE COLD SIMIAN'];
+  const SURPRISE_MONKEY_CHANCE = 1 / 5;
   const monkeyDefs = [...(def.monkeys || [])];
-  if (!def.controlDoor && monkeyDefs.length === 0 && random() < 0.42) {
-    // Surprise random-moment WWE Monkey ambush!
-    const fromRight = random() < 0.30;
-    const spawnX = fromRight ? 9.1 : -9.4;
-    const delay = 1.4 + random() * 4.2;
+  if (monkeyDefs.length === 0 && random() < SURPRISE_MONKEY_CHANCE) {
+    // Surprise random-moment WWE Monkey ambush (~1 in 5 levels)!
+    const fromRight = random() < 0.35;
+    const spawnX = fromRight ? 8.6 : -9.4;
+    const delay = 0.7 + random() * 2.0;
+    const trigX = def.controlDoor ? (3.5 - random() * 6.5) : (-2.5 + random() * 6.5);
     const name = WWE_NAMES[Math.floor(random() * WWE_NAMES.length)];
-    monkeyDefs.push({ x: spawnX, y: 2.9, trigDelay: delay, speed: 4.5 + random() * 0.9, name, surprise: true });
+    monkeyDefs.push({ x: spawnX, y: 2.6, trigDelay: delay, trigX, speed: 4.5 + random() * 0.9, name, surprise: true });
   }
   for (const m of monkeyDefs) {
     const mesh = buildMonkeyMesh();
@@ -1769,8 +1917,9 @@ function loadLevel(idx, keepStains = false) {
     levelGroup.add(mesh);
     activeMonkeys.push({
       ...m,
-      mx: m.x, my: m.y, vx: 0, vy: 0, onGround: false,
+      mx: m.x, my: m.y, vx: 0, vy: 0, onGround: false, gravSign: 1,
       spawned: false, stunTimer: 0, elapsed: 0, facing: m.x < 0 ? 1 : -1,
+      stuckTimer: 0, progTimer: 0, lastCheckDist: Infinity, leapCooldown: 0, leap: null,
       mesh,
     });
   }
@@ -1788,7 +1937,7 @@ function loadLevel(idx, keepStains = false) {
   hero.vx = 0; hero.vy = 0;
   hero.onGround = false; hero.coyote = 0; hero.jumpBuf = 0;
   hero.facing = 1; hero.alive = true; hero.deadTimer = 0;
-  hero.scaleX = 1; hero.scaleY = 1; hero.gravSign = 1;
+  hero.scaleX = 1; hero.scaleY = 1; hero.gravSign = 1; hero.bounced = false;
   heroMesh.visible = true;
   drawHeroFace('normal', 1);
 
@@ -1883,24 +2032,151 @@ function getAllSolidBlocks() {
   return corpseBlocks.length ? [...activeBlocks, ...corpseBlocks] : activeBlocks;
 }
 
+const MONKEY_W = 0.92, MONKEY_H = 1.55;
+
+function findSafeMonkeyPos(prefX, prefY, solids) {
+  let minX = -9.5;
+  for (const b of solids) {
+    if (b.trap === 'chaseWall') minX = Math.max(minX, b.bx + b.w + 0.6);
+  }
+  const maxX = 9.6 - MONKEY_W;
+  const baseX = THREE.MathUtils.clamp(prefX, minX, maxX);
+  const isClear = (x, y) =>
+    y >= -4.8 && y + MONKEY_H <= 4.45 &&
+    !solids.some(b => b.solid && !b.invisible && overlapAABB(x, y, MONKEY_W, MONKEY_H, b.bx, b.by, b.w, b.h));
+
+  const maxY = 4.4 - MONKEY_H;
+  for (const dx of [0, 0.6, -0.6, 1.4, -1.4, 2.4, -2.4, 3.6, -3.6, 5.0, -5.0]) {
+    const cx = THREE.MathUtils.clamp(baseX + dx, minX, maxX);
+    const tryY = Math.min(prefY, maxY);
+    if (isClear(cx, tryY)) return { x: cx, y: tryY };
+    for (let cy = maxY; cy >= -3.8; cy -= 0.35) {
+      if (isClear(cx, cy)) return { x: cx, y: cy };
+    }
+  }
+  return { x: baseX, y: Math.min(1.0, maxY) };
+}
+
+function findMonkeyLeapTarget(m, tx, ty, solids, targetGravSign) {
+  let minX = -9.5;
+  for (const b of solids) {
+    if (b.trap === 'chaseWall') minX = Math.max(minX, b.bx + b.w + 0.6);
+  }
+  const maxX = 9.6 - MONKEY_W;
+  const curCenterX = m.mx + MONKEY_W / 2;
+  const side = curCenterX < tx ? -1 : 1;
+  const offsets = [side * 2.6, side * 3.4, side * 2.0, side * 4.2, -side * 2.6, -side * 3.4, side * 5.0, -side * 2.0, 0];
+
+  const isClear = (x, y) =>
+    y >= -4.8 && y + MONKEY_H <= 4.45 &&
+    !solids.some(b => b.solid && !b.invisible && overlapAABB(x, y + 0.04, MONKEY_W, MONKEY_H - 0.08, b.bx, b.by, b.w, b.h));
+
+  const hitsSpike = (x, y) =>
+    activeSpikes.some(s => {
+      if (!s.active || s.ghostSpike || s.projectile) return false;
+      const sy = s.dir === 'down' ? s.curY - s.h : s.curY;
+      return overlapAABB(x, y - 0.1, MONKEY_W, 0.75, s.sx, sy, s.w, s.h);
+    });
+
+  let best = null;
+  let bestCost = Infinity;
+
+  for (const off of offsets) {
+    const cx = THREE.MathUtils.clamp(tx + off - MONKEY_W / 2, minX, maxX);
+    const centerX = cx + MONKEY_W / 2;
+    const hDist = Math.abs(centerX - tx);
+
+    for (const b of solids) {
+      if (!b.solid || b.invisible || b.trap === 'chaseWall' || b.trap === 'crusher') continue;
+      if (b.by < -6.2 || b.by > 5.0) continue;
+      if (centerX < b.bx + 0.15 || centerX > b.bx + b.w - 0.15) continue;
+
+      // Floor / platform top
+      const floorY = b.by + b.h;
+      if (isClear(cx, floorY)) {
+        let cost = Math.abs(hDist - 2.8) * 1.4 + Math.abs(floorY - (ty - 0.4)) * 2.8;
+        if (hDist < 1.8) cost += 12;
+        if (hitsSpike(cx, floorY)) cost += 25;
+        if (Math.hypot(cx - m.mx, floorY - m.my) < 1.2) cost += 18;
+        if (targetGravSign < 0) cost += 4;
+        if (cost < bestCost) { bestCost = cost; best = { x: cx, y: floorY }; }
+      }
+
+      // Ceiling underside when target has inverted gravity
+      if (targetGravSign < 0 && b.by > 1.0 && b.by < 4.4) {
+        const ceilY = b.by - MONKEY_H;
+        if (isClear(cx, ceilY)) {
+          let cost = Math.abs(hDist - 2.8) * 1.4 + Math.abs((ceilY + MONKEY_H / 2) - ty) * 2.0;
+          if (hDist < 1.8) cost += 12;
+          if (hitsSpike(cx, ceilY + MONKEY_H - 0.5)) cost += 25;
+          if (Math.hypot(cx - m.mx, ceilY - m.my) < 1.2) cost += 18;
+          if (cost < bestCost) { bestCost = cost; best = { x: cx, y: ceilY }; }
+        }
+      }
+    }
+  }
+
+  return best || findSafeMonkeyPos(tx + side * 3.0 - MONKEY_W / 2, Math.min(2.6, Math.max(-2.0, ty)), solids);
+}
+
+function startMonkeySuperLeap(m, tx, ty, solids, targetGravSign, fellOut) {
+  const target = findMonkeyLeapTarget(m, tx, ty, solids, targetGravSign);
+  const startX = THREE.MathUtils.clamp(m.mx, -9.5, 9.6 - MONKEY_W);
+  const startY = fellOut ? Math.max(-5.8, Math.min(3.5, m.my)) : m.my;
+  const jumpDist = Math.hypot(target.x - startX, target.y - startY);
+  const dur = THREE.MathUtils.clamp(0.42 + jumpDist * 0.045, 0.48, 0.85);
+  const peakBase = Math.max(startY, target.y);
+  const maxPeak = 4.35 - MONKEY_H;
+  const arc = THREE.MathUtils.clamp(Math.min(maxPeak - peakBase, 1.4 + jumpDist * 0.14), 0.65, 2.5);
+  m.leap = { t: 0, dur, sx: startX, sy: startY, ex: target.x, ey: target.y, arc };
+  m.stuckTimer = 0;
+  m.progTimer = 0;
+  m.lastCheckDist = Infinity;
+  m.leapCooldown = 1.45;
+  m.onGround = false;
+  m.vy = 0;
+  m.facing = target.x >= startX ? 1 : -1;
+  sound(150, 0.22, 'sawtooth', 420, 0.13);
+  spawnBurst(startX + MONKEY_W / 2, startY + 0.4, PALETTE.yellow, 10);
+}
+
 function updateMonkeys(dt) {
   const def = LEVELS[currentLevel];
-  const hx = hero.x + HERO_W / 2;
-  const hy = hero.y + HERO_H / 2;
+  const tx = def.controlDoor ? doorState.x : hero.x + HERO_W / 2;
+  const ty = def.controlDoor ? doorState.y + 0.72 : hero.y + HERO_H / 2;
+  const targetGravSign = def.controlDoor ? 1 : hero.gravSign;
+  const targetOnGround = def.controlDoor ? doorState.onGround : hero.onGround;
+  const targetBoxX = def.controlDoor ? doorState.x - 0.36 : hero.x + 0.08;
+  const targetBoxY = def.controlDoor ? doorState.y + 0.08 : hero.y + 0.08;
+  const targetBoxW = def.controlDoor ? 0.72 : HERO_W - 0.16;
+  const targetBoxH = def.controlDoor ? 1.26 : HERO_H - 0.16;
   const solids = getAllSolidBlocks();
-  const MW = 0.92, MH = 1.55;
+  const MW = MONKEY_W, MH = MONKEY_H;
 
   for (const m of activeMonkeys) {
     if (!m.spawned) {
       m.elapsed = (m.elapsed || 0) + dt;
-      const ready = m.trigDelay != null ? (m.elapsed >= m.trigDelay) : (hx >= m.trigX);
+      const hitTrigX = m.trigX != null && (def.controlDoor ? (tx <= m.trigX) : (tx >= m.trigX));
+      const ready = m.surprise
+        ? (m.elapsed >= m.trigDelay || hitTrigX)
+        : (m.trigDelay != null ? (m.elapsed >= m.trigDelay) : hitTrigX);
       if (ready) {
         m.spawned = true;
+        let prefX = m.x, prefY = m.y;
         // If surprise ambush, spawn safely off-side (~5.5 tiles away) so player has a fair reaction window!
         if (m.surprise) {
-          m.mx = hx > 0 ? Math.max(-9.4, hx - 6.2) : Math.min(9.0, hx + 6.2);
-          m.my = 3.0;
+          prefX = tx > 0 ? Math.max(-9.4, tx - 6.0) : Math.min(8.6, tx + 5.6);
+          prefY = 2.6;
         }
+        const safe = findSafeMonkeyPos(prefX, prefY, solids);
+        m.mx = safe.x;
+        m.my = safe.y;
+        m.gravSign = 1;
+        m.stuckTimer = 0;
+        m.progTimer = 0;
+        m.lastCheckDist = Infinity;
+        m.leapCooldown = 0.6;
+        m.leap = null;
         m.mesh.visible = true;
         m.vy = -2;
         sfxRoar();
@@ -1913,7 +2189,7 @@ function updateMonkeys(dt) {
     // Shy Weeping-Angel Monkey (Level 15): freezes whenever Hero stares at it!
     let frozen = false;
     if (m.shy) {
-      const lookingAtMonkey = ((m.mx + MW / 2) - hx) * hero.facing > 0;
+      const lookingAtMonkey = ((m.mx + MW / 2) - tx) * hero.facing > 0;
       if (lookingAtMonkey) m.stunTimer = 0.52;
       if (m.stunTimer > 0) {
         m.stunTimer -= dt;
@@ -1921,63 +2197,181 @@ function updateMonkeys(dt) {
       }
     }
 
-    const dir = frozen ? 0 : (hx > m.mx + MW / 2 ? 1 : -1);
-    if (dir !== 0) m.facing = dir;
-    m.vx = THREE.MathUtils.damp(m.vx, dir * m.speed, 10, dt);
-
-    // Smart Gorilla auto-jump over pits and walls!
-    if (m.onGround && !frozen && dir !== 0) {
-      const aheadX = m.mx + (dir > 0 ? MW + 0.35 : -0.35);
-      const wallHit = solids.some(b => b.solid && !b.invisible && overlapAABB(aheadX - 0.15, m.my + 0.15, 0.3, 0.8, b.bx, b.by, b.w, b.h));
-      const hasFloorAhead = solids.some(b => b.solid && !b.invisible && overlapAABB(aheadX - 0.15, m.my - 0.6, 0.3, 0.65, b.bx, b.by, b.w, b.h));
-      if (wallHit || !hasFloorAhead) {
-        m.vy = 12.6;
-        m.onGround = false;
-        sound(140, 0.12, 'sawtooth', 260, 0.10);
-      }
-    }
-
-    // Gravity & collision
-    m.vy = Math.max(-22, m.vy - GRAV * dt);
-    m.mx += m.vx * dt;
-    for (const b of solids) {
-      if (!b.solid || b.invisible) continue;
-      if (overlapAABB(m.mx, m.my, MW, MH, b.bx, b.by, b.w, b.h)) {
-        if (m.vx > 0) m.mx = b.bx - MW;
-        else if (m.vx < 0) m.mx = b.bx + b.w;
-        m.vx = 0;
-      }
-    }
-    const wasOnGround = m.onGround;
-    m.onGround = false;
-    m.my += m.vy * dt;
-    for (const b of solids) {
-      if (!b.solid || b.invisible) continue;
-      if (overlapAABB(m.mx, m.my, MW, MH, b.bx, b.by, b.w, b.h)) {
-        if (m.vy < 0) {
-          m.my = b.by + b.h;
-          if (!wasOnGround && m.vy < -6) { shake = Math.max(shake, 0.18); noise(0.08, 0.16, 420); }
-          m.vy = 0;
-          m.onGround = true;
-        } else if (m.vy > 0) {
-          m.my = b.by - MH;
-          m.vy = 0;
+    // Active WWE Super-Leap arc (clears impossible pits, overhangs & traps so monkey never stays stuck!)
+    if (m.leap) {
+      if (!frozen) {
+        m.leap.t += dt;
+        const p = Math.min(1, m.leap.t / m.leap.dur);
+        m.mx = THREE.MathUtils.lerp(m.leap.sx, m.leap.ex, p);
+        m.my = THREE.MathUtils.lerp(m.leap.sy, m.leap.ey, p) + Math.sin(p * Math.PI) * m.leap.arc;
+        m.mesh.rotation.z = -m.facing * Math.sin(p * Math.PI) * 0.65;
+        if (p >= 1) {
+          m.mx = m.leap.ex;
+          m.my = m.leap.ey;
+          m.vx = 0;
+          m.vy = -1 * (m.gravSign || 1);
+          m.leap = null;
+          m.mesh.rotation.z = 0;
+          shake = Math.max(shake, 0.18);
+          noise(0.08, 0.16, 400);
         }
       }
+    } else {
+      // Respect gravity-flip zones (Levels 5 & 10) so monkey chases upside-down on the ceiling too!
+      const inGrav = activeZones.some(z => z.cheat === 'gravity' && overlapAABB(m.mx, m.my, MW, MH, z.x, z.y, z.w, z.h));
+      m.gravSign = inGrav ? -1 : 1;
+
+      const dxToTarget = tx - (m.mx + MW / 2);
+      const dyToTarget = ty - (m.my + MH / 2);
+      let dir = frozen ? 0 : (Math.abs(dxToTarget) < 0.12 ? 0 : Math.sign(dxToTarget));
+
+      // Overhang / elevated-ledge escape: never oscillate directly under or above the target!
+      if (!frozen && Math.abs(dxToTarget) < 2.6) {
+        if (dyToTarget * m.gravSign > 1.15) {
+          const probeY = m.gravSign > 0 ? m.my + MH + 0.05 : m.my - 1.55;
+          const overhang = solids.find(b => b.solid && !b.invisible && b.by < 4.4 && overlapAABB(m.mx, probeY, MW, 1.5, b.bx, b.by, b.w, b.h));
+          if (overhang) {
+            const leftExit = overhang.bx - MW - 0.3;
+            const rightExit = overhang.bx + overhang.w + 0.3;
+            const canLeft = leftExit >= -9.4;
+            const canRight = rightExit <= 9.5 - MW;
+            if (canLeft && canRight) dir = Math.abs(m.mx - leftExit) <= Math.abs(m.mx - rightExit) ? -1 : 1;
+            else if (canLeft) dir = -1;
+            else if (canRight) dir = 1;
+          }
+        } else if (dyToTarget * m.gravSign < -1.15 && m.onGround) {
+          const footY = m.gravSign > 0 ? m.my - 0.12 : m.my + MH + 0.02;
+          const ledge = solids.find(b => b.solid && !b.invisible && overlapAABB(m.mx, footY, MW, 0.16, b.bx, b.by, b.w, b.h));
+          if (ledge && ledge.w < 16) {
+            const leftDrop = ledge.bx - MW - 0.2;
+            const rightDrop = ledge.bx + ledge.w + 0.2;
+            const canLeft = leftDrop >= -9.4;
+            const canRight = rightDrop <= 9.5 - MW;
+            if (canLeft && canRight) dir = Math.abs(m.mx - leftDrop) <= Math.abs(m.mx - rightDrop) ? -1 : 1;
+            else if (canLeft) dir = -1;
+            else if (canRight) dir = 1;
+          }
+        }
+      }
+
+      if (dir !== 0) m.facing = dir;
+      m.vx = THREE.MathUtils.damp(m.vx, dir * m.speed, 12, dt);
+
+      // Monkeys can use bounce pads when chasing an elevated target!
+      if (!frozen && dyToTarget * m.gravSign > 0.5) {
+        for (const p of activeProps) {
+          if (p.type === 'bouncePad' && overlapAABB(m.mx, m.my, MW, MH, p.x - 0.6, p.y, 1.2, 0.45)) {
+            if (m.vy * m.gravSign < 8) {
+              m.vy = 16.5 * m.gravSign;
+              m.onGround = false;
+              sfxTrap();
+              spawnBurst(p.x, p.y + 0.25, PALETTE.green, 10);
+            }
+          }
+        }
+      }
+
+      // Smart Gorilla auto-jump over pits, steps/walls, and up toward elevated targets!
+      if (m.onGround && !frozen && dir !== 0) {
+        const wallProbeX = dir > 0 ? m.mx + MW : m.mx - 0.38;
+        const wallHit = solids.some(b => b.solid && !b.invisible && overlapAABB(wallProbeX, m.my + 0.12, 0.38, MH - 0.22, b.bx, b.by, b.w, b.h));
+        const footProbeX = dir > 0 ? m.mx + MW + 0.06 : m.mx - 0.28;
+        const footProbeY = m.gravSign > 0 ? m.my - 0.58 : m.my + MH;
+        const hasFloorAhead = solids.some(b => b.solid && !b.invisible && overlapAABB(footProbeX, footProbeY, 0.22, 0.58, b.bx, b.by, b.w, b.h));
+        const hasSafeDropBelow = !hasFloorAhead && dyToTarget * m.gravSign < -0.9 &&
+          solids.some(b => b.solid && !b.invisible && overlapAABB(footProbeX, m.gravSign > 0 ? m.my - 5.0 : m.my + MH, 0.3, 5.0, b.bx, b.by, b.w, b.h));
+        const headProbeY = m.gravSign > 0 ? m.my + MH + 0.05 : m.my - 1.3;
+        const hasHeadBlock = solids.some(b => b.solid && !b.invisible && overlapAABB(m.mx, headProbeY, MW, 1.25, b.bx, b.by, b.w, b.h));
+        const targetAbove = targetOnGround && dyToTarget * m.gravSign > 1.25 && Math.abs(dxToTarget) < 3.4 && !hasHeadBlock;
+        if (wallHit || (!hasFloorAhead && !hasSafeDropBelow) || targetAbove) {
+          m.vy = 13.8 * m.gravSign;
+          if (!hasFloorAhead && !hasSafeDropBelow) m.vx = dir * Math.max(Math.abs(m.vx), m.speed * 1.18);
+          m.onGround = false;
+          sound(140, 0.12, 'sawtooth', 260, 0.10);
+        }
+      }
+
+      // Gravity & collision
+      m.vy = THREE.MathUtils.clamp(m.vy - GRAV * m.gravSign * dt, -22, 22);
+      m.mx += m.vx * dt;
+      for (const b of solids) {
+        if (!b.solid || b.invisible) continue;
+        if (overlapAABB(m.mx, m.my, MW, MH, b.bx, b.by, b.w, b.h)) {
+          if (b.trap === 'chaseWall') {
+            m.mx = b.bx + b.w;
+          } else if (m.vx > 0) {
+            m.mx = b.bx - MW;
+          } else if (m.vx < 0) {
+            m.mx = b.bx + b.w;
+          } else {
+            m.mx = (m.mx + MW / 2 < b.bx + b.w / 2) ? b.bx - MW : b.bx + b.w;
+          }
+          m.vx = 0;
+        }
+      }
+      const wasOnGround = m.onGround;
+      m.onGround = false;
+      m.my += m.vy * dt;
+      for (const b of solids) {
+        if (!b.solid || b.invisible) continue;
+        if (overlapAABB(m.mx, m.my, MW, MH, b.bx, b.by, b.w, b.h)) {
+          if (m.vy < 0) {
+            m.my = b.by + b.h;
+            if (m.gravSign > 0) {
+              if (!wasOnGround && m.vy < -6) { shake = Math.max(shake, 0.18); noise(0.08, 0.16, 420); }
+              m.onGround = true;
+            }
+            m.vy = 0;
+          } else if (m.vy > 0) {
+            m.my = b.by - MH;
+            if (m.gravSign < 0) {
+              if (!wasOnGround && m.vy > 6) { shake = Math.max(shake, 0.18); noise(0.08, 0.16, 420); }
+              m.onGround = true;
+            }
+            m.vy = 0;
+          }
+        }
+      }
+
+      // Stuck detection & pit/void recovery -> WWE Super-Leap!
+      m.leapCooldown = Math.max(0, (m.leapCooldown || 0) - dt);
+      const dist = Math.hypot(tx - (m.mx + MW / 2), ty - (m.my + MH / 2));
+      if (!frozen) {
+        m.progTimer = (m.progTimer || 0) + dt;
+        if (m.progTimer >= 0.35) {
+          if (dist < m.lastCheckDist - 0.35) {
+            m.stuckTimer = Math.max(0, (m.stuckTimer || 0) - 0.5);
+          } else {
+            m.stuckTimer = (m.stuckTimer || 0) + 0.35;
+          }
+          m.lastCheckDist = dist;
+          m.progTimer = 0;
+        }
+        // Extra fast escape if trapped in a spike pit below the player!
+        const inSpikePit = activeSpikes.some(s => s.active && !s.ghostSpike && !s.projectile && overlapAABB(m.mx, m.my, MW, 0.65, s.sx, s.curY, s.w, s.h));
+        if (inSpikePit && ty > m.my + 1.3) m.stuckTimer = (m.stuckTimer || 0) + dt * 1.4;
+      }
+
+      const fellOut = m.my < -7.0 || m.my > 6.2;
+      if (fellOut || (!frozen && (m.stuckTimer || 0) >= 1.05 && m.leapCooldown <= 0 && dist > 1.8)) {
+        startMonkeySuperLeap(m, tx, ty, solids, targetGravSign, fellOut);
+      }
+      m.mesh.rotation.z = 0;
     }
 
-    // Respawn monkey on ledge if it falls in a pit
-    if (m.my < -7.5) { m.mx = m.x; m.my = 2.8; m.vy = 0; }
-
     // Animate Gorilla!
-    m.mesh.position.set(m.mx + MW / 2, m.my, 0.18);
-    m.mesh.scale.x = m.facing;
+    m.mesh.position.set(m.mx + MW / 2, m.gravSign > 0 ? m.my : m.my + MH, 0.18);
+    m.mesh.scale.set(m.facing, m.gravSign || 1, 1);
     const { armL, armR, legL, legR } = m.mesh.userData;
     const t = performance.now() * 0.014;
     if (frozen) {
       // Innocent WWE double-bicep flex pose!
       armL.rotation.x = -2.4; armR.rotation.x = -2.4;
       legL.position.y = 0.23; legR.position.y = 0.23;
+    } else if (m.leap) {
+      // Flying WWE super-leap pose!
+      armL.rotation.x = -2.6; armR.rotation.x = -2.0;
+      legL.position.y = 0.34; legR.position.y = 0.28;
     } else {
       armL.rotation.x = Math.sin(t) * 1.15 - 0.5;
       armR.rotation.x = -Math.sin(t) * 1.15 - 0.5;
@@ -1985,9 +2379,9 @@ function updateMonkeys(dt) {
       legR.position.y = 0.23 + Math.max(0, -Math.sin(t)) * 0.14;
     }
 
-    // Catch Hero -> TRIGGER WWE BEATDOWN CINEMA!!
-    if (hero.alive && !def.controlDoor && overlapAABB(hero.x + 0.08, hero.y + 0.08, HERO_W - 0.16, HERO_H - 0.16, m.mx + 0.05, m.my + 0.05, MW - 0.1, MH - 0.15)) {
-      killHero('wwe', { monkey: m });
+    // Catch Hero (or Door on Level 13) -> TRIGGER WWE BEATDOWN CINEMA!!
+    if (hero.alive && overlapAABB(targetBoxX, targetBoxY, targetBoxW, targetBoxH, m.mx + 0.05, m.my + 0.05, MW - 0.1, MH - 0.15)) {
+      killHero('wwe', { monkey: m, isDoor: !!def.controlDoor });
       return;
     }
   }
@@ -2153,6 +2547,7 @@ function updateTraps(dt) {
       if (p.cool <= 0 && overlapAABB(hero.x, hero.y, HERO_W, HERO_H, p.x - 0.6, p.y, 1.2, 0.45)) {
         hero.vy = 16.5 * hero.gravSign;
         hero.onGround = false;
+        hero.bounced = true;
         hero.scaleX = 0.72; hero.scaleY = 1.35;
         p.cool = 0.25;
         sfxTrap();
@@ -2361,13 +2756,15 @@ function updateHero(dt) {
       const jv = tinyJump ? JUMP_V * 0.62 : JUMP_V;
       hero.vy = jv * hero.gravSign;
       hero.onGround = false;
+      hero.bounced = false;
       hero.coyote = 0;
       hero.jumpBuf = 0;
       hero.scaleX = 0.78; hero.scaleY = 1.26;
       sfxJump();
     }
   }
-  if (!flipOnJump && !jumpHeld && hero.vy * hero.gravSign > 4.5) {
+  if (hero.vy * hero.gravSign <= 0 || hero.onGround) hero.bounced = false;
+  if (!flipOnJump && !hero.bounced && !jumpHeld && hero.vy * hero.gravSign > 4.5) {
     hero.vy *= Math.pow(0.48, dt * 14);
   }
 
@@ -2619,8 +3016,175 @@ function build() {
   burstPoints = new THREE.Points(bGeo, new THREE.PointsMaterial({ color: PALETTE.red, size: 0.22, transparent: true, opacity: 0.9 }));
   scene.add(burstPoints);
 
-  // Title Screen buttons & Level Keeping
+  // Control scheme selector (QWERTY / AZERTY / MOBILE Touch)
+  function syncTouchVisibility() {
+    const showTouch = controlMode === 'mobile' && state === 'playing';
+    $('touch-controls')?.classList.toggle('show', showTouch);
+    document.body.classList?.toggle('mobile-controls', controlMode === 'mobile');
+    if (!showTouch) clearTouchInputs();
+  }
+
+  function setControlMode(mode, { persist = true, playSfx = false } = {}) {
+    if (!KEY_LAYOUTS[mode]) mode = 'qwerty';
+    controlMode = mode;
+    Object.assign(ACTIONS, KEY_LAYOUTS[mode]);
+    _held.clear();
+    _codeToTokens.clear();
+    clearTouchInputs();
+    if (persist && !FIXED_SEED) saved.set('controls', mode);
+
+    for (const btn of document.querySelectorAll('.ctrl-btn')) {
+      btn.classList.toggle('active', btn.dataset.ctrl === mode);
+      btn.setAttribute?.('aria-pressed', btn.dataset.ctrl === mode ? 'true' : 'false');
+    }
+
+    const hint = $('title-controls-hint');
+    const helpMove = $('help-move-keys');
+    const helpJump = $('help-jump-keys');
+    if (mode === 'azerty') {
+      if (hint) hint.innerHTML = '<span class="key">← →</span> / <span class="key">Q D</span> Move · <span class="key">Space</span> / <span class="key">Z</span> / <span class="key">↑</span> Jump · <span class="key">R</span> Retry Level';
+      if (helpMove) helpMove.textContent = '← → / Q D';
+      if (helpJump) helpJump.textContent = 'Space / Z / ↑';
+    } else if (mode === 'mobile') {
+      if (hint) hint.innerHTML = '<span class="key">◀ ▶</span> Touch Move · <span class="key">▲ JUMP</span> Hold for higher jump · <span class="key">↻</span> Retry · <span class="key">❚❚</span> Pause';
+      if (helpMove) helpMove.textContent = 'Touch ◀ ▶';
+      if (helpJump) helpJump.textContent = 'Touch ▲ JUMP';
+    } else {
+      if (hint) hint.innerHTML = '<span class="key">← →</span> / <span class="key">A D</span> Move · <span class="key">Space</span> / <span class="key">W</span> / <span class="key">↑</span> Jump · <span class="key">R</span> Retry Level';
+      if (helpMove) helpMove.textContent = '← → / A D';
+      if (helpJump) helpJump.textContent = 'Space / W / ↑';
+    }
+    syncTouchVisibility();
+    if (playSfx) sound(560, 0.05, 'triangle', 740, 0.08);
+  }
+  _syncTouchVisibility = syncTouchVisibility;
+
+  for (const btn of document.querySelectorAll('.ctrl-btn')) {
+    btn.addEventListener('click', () => {
+      _unlockSound();
+      setControlMode(btn.dataset.ctrl, { persist: true, playSfx: true });
+    });
+  }
+
+  // Multi-touch / pointer controls for Mobile mode (with smooth thumb-sliding D-pad!)
+  const dpadEl = $('touch-dpad');
+  const leftBtn = $('touch-left');
+  const rightBtn = $('touch-right');
+  const jumpBtn = $('touch-jump');
+  const retryTouchBtn = $('touch-retry');
+  const pauseTouchBtn = $('touch-pause');
+  const dpadPointers = new Map();
+  const jumpPointers = new Set();
+
+  function syncDpad() {
+    let wantL = false, wantR = false;
+    for (const dir of dpadPointers.values()) {
+      if (dir === 'left') wantL = true;
+      if (dir === 'right') wantR = true;
+    }
+    setTouchAction('left', wantL);
+    setTouchAction('right', wantR);
+    leftBtn?.classList.toggle('pressed', wantL);
+    rightBtn?.classList.toggle('pressed', wantR);
+  }
+  function dpadDirAt(clientX) {
+    const rect = dpadEl.getBoundingClientRect();
+    return clientX < rect.left + rect.width / 2 ? 'left' : 'right';
+  }
+  _clearTouchVisuals = () => {
+    dpadPointers.clear();
+    jumpPointers.clear();
+    leftBtn?.classList.remove('pressed');
+    rightBtn?.classList.remove('pressed');
+    jumpBtn?.classList.remove('pressed');
+    retryTouchBtn?.classList.remove('pressed');
+    pauseTouchBtn?.classList.remove('pressed');
+  };
+
+  if (dpadEl) {
+    dpadEl.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      dpadEl.setPointerCapture?.(e.pointerId);
+      dpadPointers.set(e.pointerId, dpadDirAt(e.clientX));
+      syncDpad();
+    });
+    dpadEl.addEventListener('pointermove', e => {
+      if (!dpadPointers.has(e.pointerId)) return;
+      e.preventDefault();
+      dpadPointers.set(e.pointerId, dpadDirAt(e.clientX));
+      syncDpad();
+    });
+    const endDpad = e => { if (dpadPointers.delete(e.pointerId)) syncDpad(); };
+    dpadEl.addEventListener('pointerup', endDpad);
+    dpadEl.addEventListener('pointercancel', endDpad);
+    dpadEl.addEventListener('lostpointercapture', endDpad);
+  }
+  if (jumpBtn) {
+    jumpBtn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      jumpBtn.setPointerCapture?.(e.pointerId);
+      jumpPointers.add(e.pointerId);
+      setTouchAction('action', true);
+      jumpBtn.classList.add('pressed');
+    });
+    const endJump = e => {
+      jumpPointers.delete(e.pointerId);
+      if (jumpPointers.size === 0) {
+        setTouchAction('action', false);
+        jumpBtn.classList.remove('pressed');
+      }
+    };
+    jumpBtn.addEventListener('pointerup', endJump);
+    jumpBtn.addEventListener('pointercancel', endJump);
+    jumpBtn.addEventListener('lostpointercapture', endJump);
+  }
+  if (retryTouchBtn) {
+    retryTouchBtn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      retryTouchBtn.classList.add('pressed');
+      setTouchAction('retry', true);
+      setTouchAction('retry', false);
+    });
+    const endRetry = () => retryTouchBtn.classList.remove('pressed');
+    retryTouchBtn.addEventListener('pointerup', endRetry);
+    retryTouchBtn.addEventListener('pointercancel', endRetry);
+  }
+  if (pauseTouchBtn) {
+    pauseTouchBtn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      pauseTouchBtn.classList.add('pressed');
+      setTouchAction('pause', true);
+      setTouchAction('pause', false);
+    });
+    const endPause = () => pauseTouchBtn.classList.remove('pressed');
+    pauseTouchBtn.addEventListener('pointerup', endPause);
+    pauseTouchBtn.addEventListener('pointercancel', endPause);
+  }
+
+  // Detect default control mode (URL param > saved preference > touch device / French locale > QWERTY)
+  const paramCtrl = launchParam('controls')?.toLowerCase();
+  const savedCtrl = FIXED_SEED ? null : saved.get('controls', null);
+  const isTouchDevice = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || (typeof window !== 'undefined' && 'ontouchstart' in window && innerWidth < 900);
+  const isFrench = typeof navigator !== 'undefined' && /^fr\b/i.test(navigator.language || '');
+  const initialCtrl = KEY_LAYOUTS[paramCtrl] ? paramCtrl
+    : KEY_LAYOUTS[savedCtrl] ? savedCtrl
+    : isTouchDevice ? 'mobile'
+    : isFrench ? 'azerty'
+    : 'qwerty';
+  setControlMode(initialCtrl, { persist: false, playSfx: false });
+
+  // Title, Pause, Over & Help Screen buttons + Level Keeping
   $('play-btn').addEventListener('click', () => { if (state === 'title') startRound(); });
+  $('resume-btn')?.addEventListener('click', () => { if (state === 'paused') show('playing'); });
+  $('pause-retry-btn')?.addEventListener('click', () => {
+    if (state === 'paused') {
+      show('playing');
+      loadLevel(currentLevel, !LEVELS[currentLevel].corpsePlatforms);
+    }
+  });
+  $('pause-leave-btn')?.addEventListener('click', () => { if (state === 'paused' && history.length > 1) history.back(); });
+  $('over-play-btn')?.addEventListener('click', () => { if (state === 'over' || state === 'won') startRound(); });
+  $('help-close-btn')?.addEventListener('click', () => { if (state === 'help') show(_helpFrom); });
   $('fresh-btn').addEventListener('click', () => {
     selectedStartLevel = 0;
     if (!FIXED_SEED) saved.set('state', { level: 0, maxLevel: maxUnlockedLevel, deaths: 0 });
@@ -2705,6 +3269,7 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 function show(next) {
   state = next;
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+  _syncTouchVisibility();
 }
 
 function startRound() {
