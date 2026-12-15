@@ -17,11 +17,54 @@
   #crt::after { content: ""; position: absolute; left: 0; right: 0; height: 22vh; top: -22vh; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.045), transparent); animation: hum 7s linear infinite; }
   @keyframes hum { to { transform: translateY(125vh); } }
   @media (prefers-reduced-motion: reduce) { #crt::after { animation: none; } }
+
+  #ctrl-badge { position: fixed; top: 12px; left: 14px; z-index: 20; padding: 6px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--foreground) 28%, transparent); background: color-mix(in srgb, var(--background) 84%, transparent); color: var(--foreground); font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: 1px; cursor: pointer; backdrop-filter: blur(4px); transition: border-color 0.12s, transform 0.1s; }
+  #ctrl-badge:hover { border-color: var(--yellow); transform: translateY(-1px); }
+  #ctrl-badge span { color: var(--accent); }
+
+  #ctrl-launch { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: color-mix(in srgb, var(--background) 78%, #000000); backdrop-filter: blur(6px); }
+  #ctrl-launch.show { display: grid; }
+  #ctrl-card { width: min(92vw, 560px); padding: 28px 26px 24px; border-radius: 14px; text-align: center; background: color-mix(in srgb, var(--background) 94%, transparent); border: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); box-shadow: 0 20px 60px rgba(0,0,0,0.55); color: var(--foreground); box-sizing: border-box; }
+  #ctrl-card h1 { margin: 0 0 6px; font-size: clamp(26px, 6vw, 38px); letter-spacing: 3px; color: var(--accent); }
+  #ctrl-card p { margin: 0 0 18px; font-size: 14px; color: color-mix(in srgb, var(--foreground) 72%, var(--background)); }
+  #ctrl-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+  .ctrl-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--background) 70%, var(--muted)); color: var(--foreground); font-family: inherit; cursor: pointer; transition: transform 0.1s, border-color 0.12s, background 0.12s; touch-action: manipulation; }
+  .ctrl-opt:hover, .ctrl-opt.active { border-color: var(--yellow); background: color-mix(in srgb, var(--accent) 26%, var(--background)); transform: translateY(-2px); }
+  .ctrl-opt .icon { font-size: 26px; line-height: 1; }
+  .ctrl-opt .name { font-size: 16px; font-weight: 900; letter-spacing: 1.5px; }
+  .ctrl-opt .sub { font-size: 11px; font-weight: 700; color: var(--yellow); letter-spacing: 0.6px; }
+  #ctrl-hint { font-size: 12px; color: color-mix(in srgb, var(--foreground) 58%, var(--background)); }
+  @media (max-width: 520px) { #ctrl-options { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <canvas id="screen"></canvas>
 <div id="crt"></div>
+<button id="ctrl-badge" type="button" title="Change controls">CTRL: <span id="ctrl-badge-val">QWERTY</span> ▾</button>
+<div id="ctrl-launch" role="dialog" aria-modal="true" aria-label="Select controls">
+  <div id="ctrl-card">
+    <h1>SELECT CONTROLS</h1>
+    <p>Choose your input mode for all Game Vibes minigames</p>
+    <div id="ctrl-options">
+      <button class="ctrl-opt" data-ctrl="qwerty" type="button">
+        <span class="icon">⌨</span>
+        <span class="name">QWERTY</span>
+        <span class="sub">W A S D / ← →</span>
+      </button>
+      <button class="ctrl-opt" data-ctrl="azerty" type="button">
+        <span class="icon">⌨</span>
+        <span class="name">AZERTY</span>
+        <span class="sub">Z Q S D / ← →</span>
+      </button>
+      <button class="ctrl-opt" data-ctrl="mobile" type="button">
+        <span class="icon">📱</span>
+        <span class="name">MOBILE</span>
+        <span class="sub">TOUCH CONTROLS</span>
+      </button>
+    </div>
+    <div id="ctrl-hint">Click / Tap · or ← → + Enter · or press 1 / 2 / 3</div>
+  </div>
+</div>
 <script>
 // ---- Game Vibes: shared setup -------------------------------------------------------------
 // omarchy-games-vibes-launch writes this page to ~/Games/vibes/index.html with the games filled in:
@@ -74,17 +117,104 @@ function invader(game, hue, size = 256) {
 // Icons can only be shown as images: a page opened from a file may not read their pixels.
 const iconSrc = (game, i) => game.icon ? `${game.url}/icon.svg` : invader(game, hueOf(i)).toDataURL();
 
-// The fragment goes along, so each game opens in the theme too.
+// ---- Shared Control Selection (QWERTY / AZERTY / MOBILE) + Hub Sound ----------------------
+const CTRL_MODES = ['qwerty', 'azerty', 'mobile'];
+const CTRL_KEY = 'omarchy-vibes:controls';
+function readSavedCtrl() { try { return localStorage.getItem(CTRL_KEY); } catch { return null; } }
+function writeSavedCtrl(m) { try { localStorage.setItem(CTRL_KEY, m); } catch {} }
+function defaultCtrl() {
+  const fromHash = (params.get('controls') || '').toLowerCase();
+  if (CTRL_MODES.includes(fromHash)) return fromHash;
+  const saved = readSavedCtrl();
+  if (CTRL_MODES.includes(saved)) return saved;
+  const isTouch = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && innerWidth < 900);
+  if (isTouch) return 'mobile';
+  if (/^fr\b/i.test(navigator.language || '')) return 'azerty';
+  return 'qwerty';
+}
+
+let controlMode = defaultCtrl();
+let ctrlCursor = Math.max(0, CTRL_MODES.indexOf(controlMode));
+let ctrlModalOpen = false;
+
+let _hubAudio = null;
+function hubBlip(freq = 520, dur = 0.06, slideTo = freq * 1.25, vol = 0.09, type = 'triangle') {
+  try {
+    _hubAudio ??= new AudioContext();
+    if (_hubAudio.state === 'suspended') _hubAudio.resume();
+    const t = _hubAudio.currentTime;
+    const osc = _hubAudio.createOscillator(), g = _hubAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(_hubAudio.destination);
+    osc.start(t); osc.stop(t + dur);
+  } catch {}
+}
+
+const ctrlLaunchEl = document.getElementById('ctrl-launch');
+const ctrlBadgeEl = document.getElementById('ctrl-badge');
+const ctrlBadgeVal = document.getElementById('ctrl-badge-val');
+const ctrlOptEls = [...document.querySelectorAll('.ctrl-opt')];
+
+function updateCtrlUI() {
+  if (ctrlBadgeVal) ctrlBadgeVal.textContent = controlMode.toUpperCase();
+  ctrlOptEls.forEach((el, idx) => el.classList.toggle('active', idx === ctrlCursor));
+}
+function openCtrlModal() {
+  ctrlCursor = Math.max(0, CTRL_MODES.indexOf(controlMode));
+  ctrlModalOpen = true;
+  ctrlLaunchEl?.classList.add('show');
+  updateCtrlUI();
+}
+function confirmCtrlMode(mode) {
+  if (!CTRL_MODES.includes(mode)) mode = 'qwerty';
+  controlMode = mode;
+  ctrlCursor = CTRL_MODES.indexOf(mode);
+  writeSavedCtrl(mode);
+  try { sessionStorage.setItem('vibes-ctrl-picked', '1'); } catch {}
+  params.set('controls', mode);
+  try { history.replaceState(null, '', `#${params}`); } catch {}
+  ctrlModalOpen = false;
+  ctrlLaunchEl?.classList.remove('show');
+  updateCtrlUI();
+  hubBlip(520, 0.07, 780, 0.10, 'triangle');
+  setTimeout(() => hubBlip(780, 0.09, 1040, 0.09, 'sine'), 65);
+}
+
+ctrlOptEls.forEach(el => {
+  el.addEventListener('click', e => { e.stopPropagation(); confirmCtrlMode(el.dataset.ctrl); });
+  el.addEventListener('pointerenter', () => {
+    const idx = CTRL_MODES.indexOf(el.dataset.ctrl);
+    if (idx >= 0) { ctrlCursor = idx; updateCtrlUI(); }
+  });
+});
+ctrlBadgeEl?.addEventListener('click', e => { e.stopPropagation(); hubBlip(440, 0.05, 580, 0.07); openCtrlModal(); });
+
+// The fragment goes along (including controls=<mode>), so each game opens in the theme & chosen control mode.
 function play(game) {
   if (!game) return;
   remember(GAMES.indexOf(game));   // so coming back lands on it, however it was opened
-  location.href = `${game.url}/index.html${location.hash}`;
+  hubBlip(440, 0.08, 880, 0.11, 'square');
+  const out = new URLSearchParams(params);
+  out.set('controls', controlMode);
+  location.href = `${game.url}/index.html#${out}`;
 }
 // omarchy-games-vibes-launch <game> adds open=<game>: go straight to it, and take open out of this
 // page's address first, so coming back lands on the list rather than in the game again.
 const opening = GAMES.find(game => game.name === params.get('open'));
 if (params.has('open')) { params.delete('open'); history.replaceState(null, '', `#${params}`); }
-if (opening) addEventListener('load', () => setTimeout(() => play(opening)));
+if (opening) {
+  addEventListener('load', () => setTimeout(() => play(opening)));
+} else {
+  // Show control selection on fresh launch of Game Vibes (skip nagging when returning from a game in the same session)
+  let alreadyPicked = false;
+  try { alreadyPicked = sessionStorage.getItem('vibes-ctrl-picked') === '1'; } catch {}
+  if (!alreadyPicked && !params.has('controls')) openCtrlModal();
+  else updateCtrlUI();
+}
 
 // Coming back from a game lands on the game that was played.
 const remembered = () => { try { return Math.min(Math.max(0, GAMES.length - 1), Number(sessionStorage.getItem('vibes-selected')) || 0); } catch { return 0; } };
@@ -258,10 +388,31 @@ let selected = remembered(), at = selected, kick = 0, hits = [];
 function select(i) {
   if (!N) return;
   i = Math.max(0, Math.min(N - 1, i));
-  if (i !== selected) { kick = 1; held.set(i > selected ? '→' : '←', performance.now() + 140); }
+  if (i !== selected) { kick = 1; held.set(i > selected ? '→' : '←', performance.now() + 140); hubBlip(380 + i * 35, 0.045, 480 + i * 35, 0.07, 'triangle'); }
   selected = i; remember(i);
 }
 addEventListener('keydown', event => {
+  if (ctrlModalOpen) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      ctrlCursor = (ctrlCursor + CTRL_MODES.length - 1) % CTRL_MODES.length;
+      updateCtrlUI(); hubBlip(420, 0.04, 520, 0.07);
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      ctrlCursor = (ctrlCursor + 1) % CTRL_MODES.length;
+      updateCtrlUI(); hubBlip(420, 0.04, 520, 0.07);
+    } else if (event.key === '1' || event.key === '2' || event.key === '3') {
+      event.preventDefault();
+      confirmCtrlMode(CTRL_MODES[Number(event.key) - 1]);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      confirmCtrlMode(CTRL_MODES[ctrlCursor]);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      confirmCtrlMode(controlMode);
+    }
+    return;
+  }
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
   if (step) { event.preventDefault(); select(selected + step); }
   else if (event.key === 'Home') select(0);
@@ -270,8 +421,23 @@ addEventListener('keydown', event => {
   held.set(capOf(event), Infinity);
 });
 const hit = event => hits.find(h => Math.abs(event.clientX / SC - h.x) < h.half && Math.abs(event.clientY / SC - h.y) < h.half);
-addEventListener('mousemove', event => { canvas.style.cursor = hit(event) ? 'pointer' : 'default'; });
-addEventListener('click', event => { const h = hit(event); if (h) h.i === selected ? play(GAMES[selected]) : select(h.i); });
+addEventListener('mousemove', event => { canvas.style.cursor = !ctrlModalOpen && hit(event) ? 'pointer' : 'default'; });
+addEventListener('click', event => {
+  if (ctrlModalOpen || event.target.closest('#ctrl-badge, #ctrl-launch')) return;
+  const h = hit(event);
+  if (h) h.i === selected ? play(GAMES[selected]) : select(h.i);
+});
+let touchStartX = null;
+addEventListener('touchstart', e => {
+  if (ctrlModalOpen || e.target.closest('#ctrl-badge, #ctrl-launch')) return;
+  if (e.touches.length === 1) touchStartX = e.touches[0].clientX;
+}, { passive: true });
+addEventListener('touchend', e => {
+  if (touchStartX === null || ctrlModalOpen) return;
+  const dx = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
+  touchStartX = null;
+  if (Math.abs(dx) > 36) select(selected + (dx < 0 ? 1 : -1));
+}, { passive: true });
 let wheeled = 0;
 addEventListener('wheel', event => { const now = performance.now(); if (now - wheeled > 160) { wheeled = now; select(selected + Math.sign(event.deltaY || event.deltaX)); } }, { passive: true });
 

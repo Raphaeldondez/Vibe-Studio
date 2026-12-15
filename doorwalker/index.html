@@ -52,6 +52,17 @@
   .ui-btn:hover { border-color: var(--accent); }
   .ui-btn.primary { background: var(--yellow); border-color: var(--yellow); color: var(--background); font-weight: 900; }
   #title-eggs { font-size: 14px; color: var(--magenta); margin-top: 6px; font-weight: 700; }
+  #touch-controls { position: fixed; inset: 0; pointer-events: none; z-index: 8; display: none; }
+  #touch-controls.show { display: block; }
+  #touch-top { position: fixed; top: 58px; right: 16px; display: flex; gap: 10px; pointer-events: auto; }
+  #touch-bottom { position: fixed; inset: auto 18px max(18px, env(safe-area-inset-bottom)) 18px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  #touch-dpad { display: flex; gap: 12px; pointer-events: auto; touch-action: none; }
+  #touch-actions { display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; touch-action: none; }
+  .touch-btn { width: clamp(62px, 15vw, 82px); height: clamp(62px, 15vw, 82px); border-radius: 20px; border: 2px solid color-mix(in srgb, var(--foreground) 34%, transparent); background: color-mix(in srgb, var(--background) 68%, var(--muted)); color: var(--foreground); font-family: inherit; font-size: 24px; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(6px); }
+  .touch-btn span { font-size: 10px; letter-spacing: 1px; font-weight: 900; }
+  .touch-btn.touch-jump { width: clamp(74px, 18vw, 92px); height: clamp(74px, 18vw, 92px); border-radius: 999px; border-color: color-mix(in srgb, var(--yellow) 70%, transparent); background: color-mix(in srgb, var(--yellow) 24%, var(--background)); }
+  .touch-mini { width: 44px; height: 44px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--foreground) 28%, transparent); background: color-mix(in srgb, var(--background) 74%, var(--muted)); color: var(--foreground); font-family: inherit; font-size: 18px; font-weight: 900; display: grid; place-items: center; pointer-events: auto; touch-action: none; }
+  .touch-btn.pressed, .touch-mini.pressed { transform: scale(0.92); border-color: var(--yellow); color: var(--yellow); }
 </style>
 <script src="../three.min.js"></script>
 </head>
@@ -66,6 +77,23 @@
 <div id="freeze-badge">❄ TIME FROZEN ❄</div>
 <div id="toast">Wait a second...</div>
 <div id="hint-bar"><span class="k">← →</span> Move · <span class="k">Space</span> Jump · <span class="k">E</span> Swap / Power · <span class="k">R</span> Retry · <span class="k">X</span> ???</div>
+
+<div id="touch-controls" aria-label="Touch controls">
+  <div id="touch-top">
+    <button id="touch-retry" class="touch-mini" type="button" aria-label="Retry">↻</button>
+    <button id="touch-pause" class="touch-mini" type="button" aria-label="Pause">❚❚</button>
+  </div>
+  <div id="touch-bottom">
+    <div id="touch-dpad">
+      <button id="touch-left" class="touch-btn" type="button" aria-label="Left">◀</button>
+      <button id="touch-right" class="touch-btn" type="button" aria-label="Right">▶</button>
+    </div>
+    <div id="touch-actions">
+      <button id="touch-swap" class="touch-btn" type="button" aria-label="Swap">⇄<span>SWAP</span></button>
+      <button id="touch-jump" class="touch-btn touch-jump" type="button" aria-label="Jump">▲<span>JUMP</span></button>
+    </div>
+  </div>
+</div>
 
 <div id="title" class="screen show"><div>
   <h1>DOORWALKER</h1>
@@ -193,35 +221,59 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10, near: 1, far: 42 });
 scene.add(sun);
 
+const _ctrlParam = (launchParam('controls') || '').toLowerCase();
+let _ctrlStored = null;
+try { _ctrlStored = localStorage.getItem('omarchy-vibes:controls'); } catch {}
+const CONTROL_MODE = ['qwerty', 'azerty', 'mobile'].includes(_ctrlParam) ? _ctrlParam
+  : ['qwerty', 'azerty', 'mobile'].includes(_ctrlStored) ? _ctrlStored
+  : 'qwerty';
+const _isAz = CONTROL_MODE === 'azerty';
 const ACTIONS = {
-  left: ['ArrowLeft', 'KeyA'],
-  right: ['ArrowRight', 'KeyD'],
-  up: ['ArrowUp', 'KeyW'],
-  down: ['ArrowDown', 'KeyS'],
-  jump: ['Space', 'ArrowUp', 'KeyW'],
-  swap: ['KeyE', 'Tab', 'ShiftLeft', 'ShiftRight'],
-  retry: ['KeyR'],
-  destruct: ['KeyX'],
-  action: ['Space', 'Enter'],
-  pause: ['Escape', 'KeyP'],
-  leave: ['KeyQ'],
-  mute: ['KeyM'],
-  help: ['Slash'],
+  left: ['ArrowLeft', _isAz ? 'Key:q' : 'Key:a', ...(CONTROL_MODE === 'mobile' ? ['Key:q'] : []), 'Touch:left'],
+  right: ['ArrowRight', 'Key:d', 'Touch:right'],
+  up: ['ArrowUp', _isAz ? 'Key:z' : 'Key:w', ...(CONTROL_MODE === 'mobile' ? ['Key:z'] : []), 'Touch:up'],
+  down: ['ArrowDown', 'Key:s', 'Touch:down'],
+  jump: ['Space', 'ArrowUp', _isAz ? 'Key:z' : 'Key:w', ...(CONTROL_MODE === 'mobile' ? ['Key:z'] : []), 'Touch:jump'],
+  swap: ['Key:e', 'Tab', 'ShiftLeft', 'ShiftRight', 'Touch:swap'],
+  retry: ['Key:r', 'Touch:retry'],
+  destruct: ['Key:x'],
+  action: ['Space', 'Enter', 'Touch:jump'],
+  pause: ['Escape', 'Key:p', 'Touch:pause'],
+  leave: _isAz ? ['Key:q', 'Key:a'] : ['Key:q'],
+  mute: ['Key:m'],
+  help: ['Slash', 'Key:?'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+const _codeToTokens = new Map();
 let _inStep = false;
-const isHeld = action => ACTIONS[action].some(code => _held.has(code));
-const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+const isHeld = action => ACTIONS[action].some(tok => _held.has(tok));
+const wasPressed = action => ACTIONS[action].some(tok => (_inStep ? _stepPressed : _pressed).has(tok));
+function _keyTokens(event) {
+  const toks = [];
+  if (event.code) toks.push(event.code);
+  if (event.key && event.key.length === 1) toks.push('Key:' + event.key.toLowerCase());
+  return toks;
+}
+function _setTouch(action, down) {
+  const tok = 'Touch:' + action;
+  if (down) { if (!_held.has(tok)) { _pressed.add(tok); _stepPressed.add(tok); } _held.add(tok); _unlockSound(); }
+  else _held.delete(tok);
+}
+function _clearTouch() {
+  for (const tok of [..._held]) if (tok.startsWith('Touch:')) _held.delete(tok);
+  for (const id of ['touch-left', 'touch-right', 'touch-jump', 'touch-swap']) $(id)?.classList.remove('pressed');
+}
 
 // Konami Code detector
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
 let konamiIdx = 0;
 
 addEventListener('keydown', event => {
-  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const toks = _keyTokens(event);
+  const allToks = Object.values(ACTIONS).flat();
+  if (toks.some(t => allToks.includes(t))) event.preventDefault();
   if (!event.repeat) {
-    _pressed.add(event.code);
-    _stepPressed.add(event.code);
+    for (const t of toks) { _pressed.add(t); _stepPressed.add(t); }
     // Track Konami code anywhere
     if (event.code === KONAMI[konamiIdx]) {
       konamiIdx++;
@@ -233,11 +285,16 @@ addEventListener('keydown', event => {
       konamiIdx = event.code === KONAMI[0] ? 1 : 0;
     }
   }
-  _held.add(event.code);
+  for (const t of toks) _held.add(t);
+  if (event.code) _codeToTokens.set(event.code, toks);
   _unlockSound();
 });
-addEventListener('keyup', event => _held.delete(event.code));
-addEventListener('blur', () => _held.clear());
+addEventListener('keyup', event => {
+  const prev = event.code ? _codeToTokens.get(event.code) : null;
+  if (prev) { for (const t of prev) _held.delete(t); _codeToTokens.delete(event.code); }
+  for (const t of _keyTokens(event)) _held.delete(t);
+});
+addEventListener('blur', () => { _held.clear(); _codeToTokens.clear(); _clearTouch(); });
 
 const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
 const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
@@ -247,34 +304,64 @@ renderer.domElement.addEventListener('contextmenu', event => event.preventDefaul
 document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });
 
 let _audio = null, _muted = saved.get('muted', false);
-function _unlockSound() { try { _audio ??= new AudioContext(); _audio.resume(); } catch {} }
-function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.14, delay = 0) {
-  if (_muted || _audio?.state !== 'running') return;
-  const t = _audio.currentTime + delay;
-  const osc = _audio.createOscillator(), gain = _audio.createGain();
+function _unlockSound() { try { _audio ??= new AudioContext(); if (_audio.state === 'suspended') _audio.resume(); } catch {} }
+document.addEventListener('pointerdown', _unlockSound, { capture: true });
+document.addEventListener('keydown', _unlockSound, { capture: true });
+function _ensureAudio() {
+  if (_muted) return null;
+  try { _audio ??= new AudioContext(); if (_audio.state === 'suspended') _audio.resume(); return _audio; } catch { return null; }
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.16, delay = 0) {
+  const ctx = _ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(Math.max(20, freq), t);
   osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + seconds);
   gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  osc.connect(gain).connect(_audio.destination);
+  osc.connect(gain).connect(ctx.destination);
   osc.start(t);
   osc.stop(t + seconds);
 }
-function noise(seconds = 0.15, volume = 0.18, tone = 1800, delay = 0) {
-  if (_muted || _audio?.state !== 'running') return;
-  const t = _audio.currentTime + delay;
-  const buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+function noise(seconds = 0.15, volume = 0.22, tone = 1800, delay = 0) {
+  const ctx = _ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const buffer = ctx.createBuffer(1, Math.max(1, Math.ceil(ctx.sampleRate * seconds)), ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const src = _audio.createBufferSource(), flt = _audio.createBiquadFilter(), gain = _audio.createGain();
+  const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), gain = ctx.createGain();
   src.buffer = buffer;
   flt.type = 'lowpass';
   flt.frequency.value = tone;
   gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  src.connect(flt).connect(gain).connect(_audio.destination);
+  src.connect(flt).connect(gain).connect(ctx.destination);
   src.start(t);
+}
+function deathScream(f0 = 680, f1 = 820, f2 = 210, dur = 0.44, delay = 0.02) {
+  const ctx = _ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+  const bp1 = ctx.createBiquadFilter(), bp2 = ctx.createBiquadFilter(), env = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.35);
+  osc.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  lfo.frequency.value = 22; lfoG.gain.value = 32;
+  lfo.connect(lfoG).connect(osc.frequency);
+  bp1.type = 'bandpass'; bp1.frequency.value = 1050; bp1.Q.value = 3.2;
+  bp2.type = 'bandpass'; bp2.frequency.value = 2300; bp2.Q.value = 3.5;
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(0.32, t + 0.025);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(bp1).connect(env);
+  osc.connect(bp2).connect(env);
+  env.connect(ctx.destination);
+  osc.start(t); lfo.start(t); osc.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
 }
 
 const $ = id => document.getElementById(id);
@@ -299,15 +386,15 @@ const SFX = {
   grav: () => sound(220, 0.14, 'sawtooth', 420, 0.09),
   squeak: () => sound(680, 0.09, 'sine', 1120, 0.11),
   egg: () => { [523, 659, 784, 988, 1318].forEach((f, i) => sound(f, 0.12, 'square', f, 0.09, i * 0.065)); },
-  // Creative Death SFX!
-  boom: () => { sound(180, 0.12, 'sawtooth', 420, 0.13, 0); noise(0.38, 0.28, 700, 0.11); sound(110, 0.32, 'sawtooth', 36, 0.20, 0.11); },
-  split: () => { sound(1400, 0.08, 'sawtooth', 260, 0.15, 0.08); sound(480, 0.26, 'sine', 150, 0.12, 0.15); noise(0.1, 0.12, 3200, 0.08); },
-  zap: () => { for (let i = 0; i < 6; i++) sound(240 + (i % 2) * 520, 0.05, 'sawtooth', 140, 0.13, i * 0.055); noise(0.25, 0.14, 3800, 0.05); },
-  pancake: () => { noise(0.1, 0.22, 420); sound(140, 0.22, 'sine', 340, 0.14, 0.06); sound(340, 0.16, 'sine', 180, 0.10, 0.2); },
-  launch: () => { sound(300, 0.42, 'sine', 1600, 0.13, 0); sound(1760, 0.24, 'triangle', 1760, 0.14, 0.44); },
-  pinata: () => { noise(0.12, 0.18, 2400); sound(440, 0.16, 'sawtooth', 620, 0.10, 0.05); sound(660, 0.18, 'square', 520, 0.10, 0.16); },
-  doorShatter: () => { noise(0.24, 0.22, 1400); sound(310, 0.1, 'square', 140, 0.12, 0); sound(920, 0.08, 'sine', 740, 0.10, 0.16); sound(880, 0.06, 'sine', 720, 0.08, 0.28); },
-  statue: () => { noise(0.14, 0.18, 650); sound(260, 0.16, 'triangle', 120, 0.15); },
+  // Creative Death SFX + expressive death screams!
+  boom: () => { sound(180, 0.12, 'sawtooth', 420, 0.16, 0); noise(0.42, 0.34, 700, 0.10); sound(110, 0.34, 'sawtooth', 32, 0.26, 0.10); deathScream(520, 420, 140, 0.36, 0.04); },
+  split: () => { sound(1500, 0.09, 'sawtooth', 240, 0.20, 0.06); noise(0.16, 0.24, 3200, 0.06); deathScream(760, 620, 220, 0.38, 0.04); },
+  zap: () => { for (let i = 0; i < 6; i++) sound(240 + (i % 2) * 520, 0.05, 'sawtooth', 140, 0.16, i * 0.055); noise(0.28, 0.20, 3800, 0.05); deathScream(680, 920, 320, 0.38, 0.02); },
+  pancake: () => { noise(0.14, 0.30, 420); sound(130, 0.24, 'sawtooth', 42, 0.22); deathScream(540, 240, 95, 0.34, 0.03); },
+  launch: () => { sound(300, 0.42, 'sine', 1600, 0.16, 0); sound(1760, 0.24, 'triangle', 1760, 0.16, 0.44); deathScream(580, 880, 210, 0.54, 0.0); },
+  pinata: () => { noise(0.14, 0.24, 2400); sound(440, 0.16, 'sawtooth', 620, 0.14, 0.05); sound(660, 0.18, 'square', 520, 0.14, 0.16); deathScream(720, 940, 310, 0.32, 0.02); },
+  doorShatter: () => { noise(0.28, 0.28, 1400); sound(310, 0.1, 'square', 140, 0.16, 0); sound(920, 0.08, 'sine', 740, 0.12, 0.16); deathScream(460, 320, 130, 0.34, 0.04); },
+  statue: () => { noise(0.16, 0.24, 650); sound(260, 0.18, 'triangle', 110, 0.20); deathScream(480, 360, 150, 0.30, 0.02); },
 };
 
 // =============================================================================
@@ -2505,6 +2592,37 @@ function show(next) {
   for (const id of ['title', 'paused', 'over', 'help']) {
     $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
   }
+  const showTouch = CONTROL_MODE === 'mobile' && next === 'playing';
+  $('touch-controls')?.classList.toggle('show', showTouch);
+  if (!showTouch) _clearTouch();
+}
+
+// Wire mobile touch buttons for Doorwalker
+{
+  const dpad = $('touch-dpad'), pts = new Map();
+  const sync = () => {
+    let l = false, r = false;
+    for (const d of pts.values()) { if (d === 'left') l = true; else r = true; }
+    _setTouch('left', l); _setTouch('right', r);
+    $('touch-left')?.classList.toggle('pressed', l);
+    $('touch-right')?.classList.toggle('pressed', r);
+  };
+  const dirAt = x => { const rc = dpad.getBoundingClientRect(); return x < rc.left + rc.width / 2 ? 'left' : 'right'; };
+  dpad?.addEventListener('pointerdown', e => { e.preventDefault(); dpad.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, dirAt(e.clientX)); sync(); });
+  dpad?.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; e.preventDefault(); pts.set(e.pointerId, dirAt(e.clientX)); sync(); });
+  const endD = e => { if (pts.delete(e.pointerId)) sync(); };
+  dpad?.addEventListener('pointerup', endD); dpad?.addEventListener('pointercancel', endD); dpad?.addEventListener('lostpointercapture', endD);
+
+  const bindBtn = (id, act, oneShot = false) => {
+    const el = $(id); if (!el) return;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add('pressed'); _setTouch(act, true); if (oneShot) _setTouch(act, false); });
+    const end = () => { el.classList.remove('pressed'); if (!oneShot) _setTouch(act, false); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
+  };
+  bindBtn('touch-jump', 'jump');
+  bindBtn('touch-swap', 'swap', true);
+  bindBtn('touch-retry', 'retry', true);
+  bindBtn('touch-pause', 'pause', true);
 }
 
 function startRound() {

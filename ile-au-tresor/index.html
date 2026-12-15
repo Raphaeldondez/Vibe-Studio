@@ -51,6 +51,15 @@
   #help table { margin: 12px auto; border-spacing: 18px 6px; font-size: 15px; text-align: left; }
   .btn { margin-top: 10px; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--background)); color: var(--foreground); font: inherit; font-size: 15px; cursor: pointer; }
   .btn:hover { background: color-mix(in srgb, var(--accent) 32%, var(--background)); }
+  #touch-controls { position: fixed; inset: 0; pointer-events: none; z-index: 9; display: none; }
+  #touch-controls.show { display: block; }
+  #touch-pad { position: fixed; left: 16px; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 6px; pointer-events: none; }
+  #touch-right-btns { position: fixed; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
+  #touch-top-btns { position: fixed; top: 58px; right: 16px; display: flex; gap: 8px; pointer-events: auto; }
+  .tbtn { border-radius: 14px; border: 2px solid color-mix(in srgb, var(--foreground) 34%, transparent); background: color-mix(in srgb, var(--background) 70%, var(--muted)); color: var(--foreground); font-family: inherit; font-size: 20px; font-weight: 900; display: grid; place-items: center; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(6px); min-width: 54px; min-height: 54px; }
+  .tbtn.round { width: 68px; height: 68px; border-radius: 999px; border-color: var(--accent); }
+  .tbtn.mini { min-width: 44px; min-height: 44px; font-size: 16px; }
+  .tbtn.pressed { transform: scale(0.92); border-color: var(--yellow); color: var(--yellow); }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -60,6 +69,22 @@
 <body>
 <div id="storm-vignette"></div>
 <div id="crosshair"></div>
+
+<div id="touch-controls" aria-label="Touch controls">
+  <div id="touch-top-btns">
+    <button class="tbtn mini" data-tap="map" type="button" aria-label="Map">🗺</button>
+    <button class="tbtn mini" data-tap="lantern" type="button" aria-label="Lantern">🔦</button>
+    <button class="tbtn mini" data-tap="pause" type="button" aria-label="Pause">❚❚</button>
+  </div>
+  <div id="touch-pad">
+    <span></span><button class="tbtn" data-hold="up" type="button" aria-label="Forward">▲</button><span></span>
+    <button class="tbtn" data-hold="turnLeft" type="button" aria-label="Turn Left">◀</button><span></span><button class="tbtn" data-hold="turnRight" type="button" aria-label="Turn Right">▶</button>
+    <span></span><button class="tbtn" data-hold="down" type="button" aria-label="Backward">▼</button><span></span>
+  </div>
+  <div id="touch-right-btns">
+    <button class="tbtn round" data-tap="interact" type="button" aria-label="Interact">E</button>
+  </div>
+</div>
 
 <div id="hud">
   <div class="hud-col">
@@ -296,27 +321,69 @@ addEventListener('resize', () => {
   if (typeof resized === 'function') resized();
 });
 
-// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
-// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+// Keys (respects Game Vibes launch selection: QWERTY / AZERTY / MOBILE).
+const _ctrlParam = (launchParam('controls') || '').toLowerCase();
+let _ctrlStored = null;
+try { _ctrlStored = localStorage.getItem('omarchy-vibes:controls'); } catch {}
+const CONTROL_MODE = ['qwerty', 'azerty', 'mobile'].includes(_ctrlParam) ? _ctrlParam
+  : ['qwerty', 'azerty', 'mobile'].includes(_ctrlStored) ? _ctrlStored
+  : 'qwerty';
+const _isAz = CONTROL_MODE === 'azerty';
 const ACTIONS = {
-  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-  turnLeft: ['ArrowLeft'], turnRight: ['ArrowRight'], strafeLeft: ['KeyA'], strafeRight: ['KeyD'],
-  action: ['Space', 'Enter'], interact: ['KeyE'], lantern: ['KeyL'], map: ['KeyC', 'Tab'], sprint: ['ShiftLeft', 'ShiftRight'],
-  pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['Semicolon'], help: ['KeyM', 'Slash'],
+  left: ['ArrowLeft', _isAz ? 'Key:q' : 'Key:a', 'Touch:turnLeft'],
+  right: ['ArrowRight', 'Key:d', 'Touch:turnRight'],
+  up: ['ArrowUp', _isAz ? 'Key:z' : 'Key:w', 'Touch:up'],
+  down: ['ArrowDown', 'Key:s', 'Touch:down'],
+  turnLeft: ['ArrowLeft', 'Touch:turnLeft'],
+  turnRight: ['ArrowRight', 'Touch:turnRight'],
+  strafeLeft: [_isAz ? 'Key:q' : 'Key:a'],
+  strafeRight: ['Key:d'],
+  action: ['Space', 'Enter', 'Touch:interact'],
+  interact: ['Key:e', 'Touch:interact'],
+  lantern: ['Key:l', 'Touch:lantern'],
+  map: ['Key:c', 'Tab', 'Touch:map'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
+  pause: ['Escape', 'Key:p', 'Touch:pause'],
+  leave: _isAz ? ['Key:q', 'Key:a'] : ['Key:q'],
+  mute: ['Key:m', 'Semicolon'],
+  help: ['Slash', 'Key:?'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+const _codeToTokens = new Map();
 let _inStep = false;
-const isHeld = action => ACTIONS[action].some(code => _held.has(code));
-const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+const isHeld = action => ACTIONS[action].some(tok => _held.has(tok));
+const wasPressed = action => ACTIONS[action].some(tok => (_inStep ? _stepPressed : _pressed).has(tok));
+function _keyTokens(event) {
+  const toks = [];
+  if (event.code) toks.push(event.code);
+  if (event.key && event.key.length === 1) toks.push('Key:' + event.key.toLowerCase());
+  return toks;
+}
+function _setTouch(action, down) {
+  const tok = 'Touch:' + action;
+  if (down) { if (!_held.has(tok)) { _pressed.add(tok); _stepPressed.add(tok); } _held.add(tok); _unlockSound(); }
+  else _held.delete(tok);
+}
+function _clearTouch() {
+  for (const tok of [..._held]) if (tok.startsWith('Touch:')) _held.delete(tok);
+  for (const el of document.querySelectorAll('.tbtn')) el.classList.remove('pressed');
+}
 addEventListener('keydown', event => {
-  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
-  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
-  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
-  _held.add(event.code);
+  const toks = _keyTokens(event);
+  const allToks = Object.values(ACTIONS).flat();
+  if (toks.some(t => allToks.includes(t))) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => toks.some(t => ACTIONS[action].includes(t)));
+  if (!event.repeat || (KEY_REPEAT && moving)) { for (const t of toks) { _pressed.add(t); _stepPressed.add(t); } }
+  for (const t of toks) _held.add(t);
+  if (event.code) _codeToTokens.set(event.code, toks);
   _unlockSound();
 });
-addEventListener('keyup', event => _held.delete(event.code));
-addEventListener('blur', () => _held.clear());
+addEventListener('keyup', event => {
+  const prev = event.code ? _codeToTokens.get(event.code) : null;
+  if (prev) { for (const t of prev) _held.delete(t); _codeToTokens.delete(event.code); }
+  for (const t of _keyTokens(event)) _held.delete(t);
+});
+addEventListener('blur', () => { _held.clear(); _codeToTokens.clear(); _clearTouch(); });
 
 // The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
@@ -335,37 +402,50 @@ function pickPlane(y = 0) {
   return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
 }
 
-// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+// Sound, synthesized so the game stays one file. Unlocks on ANY click, tap, or keypress.
 let _audio = null, _muted = saved.get('muted', false);
 function _unlockSound() {
-  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+  try { _audio ??= new AudioContext(); if (_audio.state === 'suspended') _audio.resume(); } catch {}
 }
-function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
-  if (_muted || _audio?.state !== 'running') return;
-  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+document.addEventListener('pointerdown', _unlockSound, { capture: true });
+document.addEventListener('keydown', _unlockSound, { capture: true });
+function _ensureAudio() {
+  if (_muted) return null;
+  try { _audio ??= new AudioContext(); if (_audio.state === 'suspended') _audio.resume(); return _audio; } catch { return null; }
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.16, delay = 0) {
+  const ctx = _ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  osc.frequency.setValueAtTime(Math.max(20, freq), t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + seconds);
   gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  osc.connect(gain).connect(_audio.destination);
+  osc.connect(gain).connect(ctx.destination);
   osc.start(t);
   osc.stop(t + seconds);
 }
 // Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
-function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
-  if (_muted || _audio?.state !== 'running') return;
-  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+function noise(seconds = 0.15, volume = 0.22, tone = 2000, delay = 0) {
+  const ctx = _ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime + delay, buffer = ctx.createBuffer(1, Math.max(1, Math.ceil(ctx.sampleRate * seconds)), ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
   source.buffer = buffer;
   filter.type = 'lowpass';
   filter.frequency.value = tone;
   gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.connect(filter).connect(gain).connect(ctx.destination);
   source.start(t);
+}
+function sfxStormDeath() {
+  noise(0.95, 0.34, 300, 0);
+  sound(220, 0.35, 'sawtooth', 95, 0.20, 0);
+  sound(150, 0.55, 'sawtooth', 42, 0.22, 0.28);
 }
 
 const $ = id => document.getElementById(id);
@@ -1816,7 +1896,7 @@ function update(dt) {
   if (score >= MAX_TIME) {
     if (!FIXED_SEED) saved.remove('state');
     hasSavedRun = false; document.exitPointerLock?.();
-    noise(0.9, 0.3, 240);
+    sfxStormDeath();
     return endRound(false, {
       title: "OURAGAN SUR L'ARCHIPEL",
       detail: `La grande tempête a submergé les îles (${foundCount}/3 coffres trouvés).`,
@@ -2143,6 +2223,23 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 function show(next) {
   state = next;
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+  const showTouch = CONTROL_MODE === 'mobile' && next === 'playing';
+  $('touch-controls')?.classList.toggle('show', showTouch);
+  if (!showTouch) _clearTouch();
+}
+
+// Wire mobile touch buttons for Île au Trésor
+for (const btn of document.querySelectorAll('.tbtn[data-hold]')) {
+  const act = btn.dataset.hold;
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); btn.setPointerCapture?.(e.pointerId); btn.classList.add('pressed'); _setTouch(act, true); });
+  const end = () => { btn.classList.remove('pressed'); _setTouch(act, false); };
+  btn.addEventListener('pointerup', end); btn.addEventListener('pointercancel', end); btn.addEventListener('lostpointercapture', end);
+}
+for (const btn of document.querySelectorAll('.tbtn[data-tap]')) {
+  const act = btn.dataset.tap;
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); btn.classList.add('pressed'); _setTouch(act, true); _setTouch(act, false); });
+  const end = () => btn.classList.remove('pressed');
+  btn.addEventListener('pointerup', end); btn.addEventListener('pointercancel', end);
 }
 
 function startRound() {
